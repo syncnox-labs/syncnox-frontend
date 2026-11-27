@@ -3147,22 +3147,34 @@ const OptimizationView = ({
       {(() => {
         // Each leg of the booking with its driver and first stop time, read from the plan as it is now.
         const target = removeJobTarget;
+        // Jobs that leave the plan with the current choice, so each trip's "stops after" is exact even when
+        // both legs sit on the same driver's trip.
+        const leaving = new Set<number>(target ? [target.jobId, ...(removeBothLegs && target.partnerJobId ? [target.partnerJobId] : [])] : []);
         const legOf = (jobId: number | undefined, current: boolean): RemovalLeg | null => {
           if (!jobId) return null;
           const job = jobs.find(item => item.id === jobId);
-          let driverName: string | null = null, time: string | null = null;
-          (route.result?.routes ?? []).some(trip => {
-            const stop = (trip.stops ?? []).find((item: any) => item.job_id === jobId);
-            if (!stop) return false;
-            driverName = trip.team_member_name || null; time = stop.arrival_time || null; return true;
-          });
-          return { jobId, direction: !target?.partnerJobId ? null : job?.job_type === "return_only" ? "Return" : "Outbound", driverName, time, current };
+          const trip = (route.result?.routes ?? []).find(item => (item.stops ?? []).some((stop: any) => stop.job_id === jobId));
+          const own = (trip?.stops ?? []).filter((stop: any) => stop.job_id === jobId);
+          const kind = (stop: any) => String(stop.stop_type || "").toLowerCase();
+          const pick = own.find(stop => ["pickup", "pick_up"].includes(kind(stop))) ?? own[0];
+          const drop = own.find(stop => ["dropoff", "drop_off"].includes(kind(stop))) ?? own[own.length - 1];
+          const stopOf = (stop: any) => stop ? { time: stop.arrival_time ?? null, place: stop.address_formatted ?? null } : undefined;
+          return {
+            jobId, current,
+            direction: !target?.partnerJobId ? null : job?.job_type === "return_only" ? "Return" : "Outbound",
+            driverName: trip?.team_member_name || null,
+            pickup: stopOf(pick), dropoff: own.length > 1 ? stopOf(drop) : undefined,
+            tripStopsBefore: trip ? getGroupedStopsCount(trip.stops) : undefined,
+            tripStopsAfter: trip ? getGroupedStopsCount((trip.stops ?? []).filter((stop: any) => !leaving.has(stop.job_id))) : undefined,
+            status: job?.status ?? null,
+          };
         };
         const legs = target ? [legOf(target.jobId, true), legOf(target.partnerJobId, false)].filter(Boolean) as RemovalLeg[] : [];
         const job: any = target ? jobs.find(item => item.id === target.jobId) : undefined;
         const passenger = job ? (job.worker_shuttle_detail?.candidate_name || job.custom_fields?.candidate_name
           || [job.first_name, job.last_name].filter(Boolean).join(" ") || null) : null;
         return <RemoveBookingModal open={target !== null} passenger={passenger} legs={legs} both={removeBothLegs}
+          planShared={Boolean(sharingState?.last_shared_at || route.last_shared_at)}
           removing={isRemovingJob} onBothChange={setRemoveBothLegs}
           onCancel={() => { setRemoveJobTarget(null); setRemoveBothLegs(false); }}
           onConfirm={() => { void handleRoundTripRemoval(removeBothLegs && legs.length > 1).then(() => setRemoveBothLegs(false)); }} />;
