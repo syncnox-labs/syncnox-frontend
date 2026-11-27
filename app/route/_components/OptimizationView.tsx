@@ -40,6 +40,7 @@ import dayjs from "dayjs";
 import GoogleMaps, { MarkerData } from "@/components/GoogleMaps";
 import { Route as RouteIcon, FileText, Truck as TruckIcon, CircleX, X, Maximize2, Minimize2, ChevronUp, ChevronDown, ChevronRight, Map as MapIcon, Building2, MapPin, Milestone, Search, PenTool, Trash2, ArrowRightLeft, Settings, Pencil } from "lucide-react";
 import ReoptimizeTripModal from "./ReoptimizeTripModal";
+import RemoveBookingModal, { type RemovalLeg } from "./RemoveBookingModal";
 import DrawingStatusTip from "@/app/team/_components/DrawingStatusTip";
 import MapSearch from "./MapSearch";
 import MapComparePanel from "./MapComparePanel";
@@ -323,6 +324,8 @@ const OptimizationView = ({
     expectedDriverId?: number;
     expectedLeg?: string;
   } | null>(null);
+  // Round-trip removal: only the clicked leg unless the dispatcher picks both (the less destructive choice first).
+  const [removeBothLegs, setRemoveBothLegs] = useState(false);
   const [isRemovingJob, setIsRemovingJob] = useState(false);
   const [removeAreaJobIds, setRemoveAreaJobIds] = useState<number[] | null>(null);
   const removalInFlight = useRef(false);
@@ -1432,35 +1435,13 @@ const OptimizationView = ({
         message.error("Job details are still loading. Please retry.");
         return;
       }
-      if (isRoundTripBooking(selectedJob)) {
-        setRemoveJobTarget({ routeIndex, jobId,
-          partnerJobId: findRoundTripPartner(selectedJob, jobs)?.id,
-          tripLabel: selectedJob?.job_type === "return_only" ? "return" : "outbound",
-          driverName: dName, expectedDriverId: routeData.team_member_id, expectedLeg: routeData.leg,
-        });
-        return;
-      }
-      Modal.confirm({
-        title: "Remove Job from Route",
-        content: `Remove Job #${jobId} from ${dName}'s route? Both its pickup and drop-off will move to Unassigned.`,
-        okText: "Remove Job", okButtonProps: { danger: true },
-        onOk: async () => {
-          if (removalInFlight.current) return;
-          removalInFlight.current = true;
-          try {
-            const response = await removeStopFromRoute(route.id, routeIndex, jobId, undefined, {
-              expectedDriverId: routeData.team_member_id, expectedLeg: routeData.leg,
-            });
-            if (!response.success) throw new Error(response.message || "Removal failed");
-            await refreshAfterRemoval(response.removed_job_ids || [jobId]);
-            message.success("Job moved to Unassigned");
-          } catch (error: any) {
-            message.error(error?.response?.data?.detail || error?.message || "Failed to remove job");
-            throw error; // Keep confirmation open so the user can retry or cancel.
-          } finally {
-            removalInFlight.current = false;
-          }
-        },
+      // One dialog for every removal: a round-trip booking offers this leg or both, any other job is a single choice.
+      const roundTrip = isRoundTripBooking(selectedJob);
+      setRemoveBothLegs(false);
+      setRemoveJobTarget({ routeIndex, jobId,
+        partnerJobId: roundTrip ? findRoundTripPartner(selectedJob, jobs)?.id : undefined,
+        tripLabel: selectedJob?.job_type === "return_only" ? "return" : "outbound",
+        driverName: dName, expectedDriverId: routeData.team_member_id, expectedLeg: routeData.leg,
       });
     }, [route.id, route.result?.routes, jobs, refreshAfterRemoval],
   );
@@ -1477,7 +1458,7 @@ const OptimizationView = ({
       if (!response.success) throw new Error(response.message || "Removal failed");
       await refreshAfterRemoval(response.removed_job_ids || [target.jobId]);
       setRemoveJobTarget(null);
-      message.success(removeBothLegs ? "Both round-trip legs moved to Unassigned" : "Current leg moved to Unassigned");
+      message.success(removeBothLegs ? "Both trips moved to Unassigned" : target.partnerJobId ? `The ${target.tripLabel} trip moved to Unassigned` : "Job moved to Unassigned");
     } catch (error: any) {
       message.error(error?.response?.data?.detail || error?.message || "Failed to remove job");
     } finally {
@@ -3163,44 +3144,29 @@ const OptimizationView = ({
         For round-trip bookings, choose whether to include the opposite legs. Jobs move to Unassigned and can be restored with Undo.
       </Modal>
 
-      <Modal
-        open={removeJobTarget !== null}
-        title="Remove Round-Trip Job from Route"
-        onCancel={() => {
-          if (!isRemovingJob) setRemoveJobTarget(null);
-        }}
-        maskClosable={!isRemovingJob}
-        closable={!isRemovingJob}
-        centered
-        footer={[
-          <Button
-            key="current-leg"
-            danger
-            disabled={isRemovingJob}
-            onClick={() => handleRoundTripRemoval(false)}
-          >
-            Remove Current Leg
-          </Button>,
-          <Button
-            key="all-legs"
-            type="primary"
-            danger
-            disabled={isRemovingJob}
-            onClick={() => handleRoundTripRemoval(true)}
-          >
-            Remove Both Legs
-          </Button>,
-        ]}
-      >
-        {removeJobTarget && (
-          <p className="m-0 text-gray-700">
-            Remove the pickup and drop-off for the {removeJobTarget.tripLabel}{" "}
-            trip (Job #{removeJobTarget.jobId}) on {removeJobTarget.driverName}&apos;s route,
-            or remove both legs of this round-trip booking{removeJobTarget.partnerJobId ? ` (Jobs #${removeJobTarget.jobId} and #${removeJobTarget.partnerJobId})` : ""}.
-            Removed jobs will be moved back to Unassigned.
-          </p>
-        )}
-      </Modal>
+      {(() => {
+        // Each leg of the booking with its driver and first stop time, read from the plan as it is now.
+        const target = removeJobTarget;
+        const legOf = (jobId: number | undefined, current: boolean): RemovalLeg | null => {
+          if (!jobId) return null;
+          const job = jobs.find(item => item.id === jobId);
+          let driverName: string | null = null, time: string | null = null;
+          (route.result?.routes ?? []).some(trip => {
+            const stop = (trip.stops ?? []).find((item: any) => item.job_id === jobId);
+            if (!stop) return false;
+            driverName = trip.team_member_name || null; time = stop.arrival_time || null; return true;
+          });
+          return { jobId, direction: !target?.partnerJobId ? null : job?.job_type === "return_only" ? "Return" : "Outbound", driverName, time, current };
+        };
+        const legs = target ? [legOf(target.jobId, true), legOf(target.partnerJobId, false)].filter(Boolean) as RemovalLeg[] : [];
+        const job: any = target ? jobs.find(item => item.id === target.jobId) : undefined;
+        const passenger = job ? (job.worker_shuttle_detail?.candidate_name || job.custom_fields?.candidate_name
+          || [job.first_name, job.last_name].filter(Boolean).join(" ") || null) : null;
+        return <RemoveBookingModal open={target !== null} passenger={passenger} legs={legs} both={removeBothLegs}
+          removing={isRemovingJob} onBothChange={setRemoveBothLegs}
+          onCancel={() => { setRemoveJobTarget(null); setRemoveBothLegs(false); }}
+          onConfirm={() => { void handleRoundTripRemoval(removeBothLegs && legs.length > 1).then(() => setRemoveBothLegs(false)); }} />;
+      })()}
 
       {(() => {
         const target = reoptimizeTarget ? route.result?.routes?.[reoptimizeTarget.routeIndex] : undefined;
