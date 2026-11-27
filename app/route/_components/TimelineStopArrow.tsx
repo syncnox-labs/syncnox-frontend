@@ -35,6 +35,8 @@ export const StopArrowSvg: React.FC<StopArrowSvgProps> = ({
 }) => {
   const textStr = String(displayIndex ?? "");
   const fontSize = textStr.length >= 3 ? "9" : textStr.length === 2 ? "11" : "12";
+  const many = jobCount > 1;
+  const countStr = `×${jobCount > 99 ? "99+" : jobCount}`;
 
   const path = isMixed
     ? "M 16 2 L 21 9 L 27 9 L 27 29 L 21 29 L 16 36 L 11 29 L 5 29 L 5 9 L 11 9 Z"
@@ -49,8 +51,6 @@ export const StopArrowSvg: React.FC<StopArrowSvgProps> = ({
       viewBox="0 0 32 38"
       className="overflow-visible pointer-events-none"
     >
-      {/* Several jobs at one visit: the same outline again, offset behind to the lower right (as on the map pin). */}
-      {jobCount > 1 && <path d={path} transform="translate(3,3)" fill="#ffffff" stroke={stroke} strokeWidth={1.25} strokeOpacity={0.6} strokeLinejoin="miter" />}
       <path
         d={path}
         fill={fill}
@@ -60,18 +60,33 @@ export const StopArrowSvg: React.FC<StopArrowSvgProps> = ({
         strokeLinejoin="miter"
         strokeMiterlimit={4}
       />
+      {/* Several jobs at one visit: the count sits inside the shape as a second line ("×4"), so the marker never
+          grows and close stops cannot collide with a badge. One job: the stop number alone, centred as before. */}
       <text
         x="16"
-        y={isMixed ? "19" : isPickup ? "22" : "15"}
+        y={many ? (isMixed ? "15" : isPickup ? "18.5" : "10.5") : (isMixed ? "19" : isPickup ? "22" : "15")}
         textAnchor="middle"
         dominantBaseline="central"
         fontFamily="Inter, system-ui, -apple-system, sans-serif"
         fontWeight="600"
-        fontSize={fontSize}
+        fontSize={many ? (textStr.length >= 2 ? "9.5" : "11") : fontSize}
         fill={textColor}
       >
         {displayIndex}
       </text>
+      {many && <text
+        x="16"
+        y={isMixed ? "24.5" : isPickup ? "28" : "20.5"}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontFamily="Inter, system-ui, -apple-system, sans-serif"
+        fontWeight="700"
+        fontSize={countStr.length >= 3 ? "7.5" : "8.5"}
+        fill={textColor}
+        opacity={0.85}
+      >
+        {countStr}
+      </text>}
     </svg>
   );
 };
@@ -278,14 +293,6 @@ export const TimelineStopArrow = React.forwardRef<
         strokeWidth={arrowStrokeWidth}
         strokeDasharray={arrowStrokeDasharray}
       />
-
-      {/* Count of jobs at this visit, top right (selected tick is top left, edited mark bottom right). */}
-      {jobCount > 1 && (
-        <span aria-hidden="true" className="absolute -top-2.5 -right-2 z-20 flex h-[18px] min-w-[18px] items-center justify-center px-1 text-[11px] font-semibold leading-none text-white tabular-nums pointer-events-none"
-          style={{ backgroundColor: "#12211A", boxShadow: "0 0 0 1.5px #ffffff" }}>
-          {jobCount}
-        </span>
-      )}
 
       {/* Edited: one small mark in the corner; the stop keeps its route colour. */}
       {isStopEdited && !isStopNew && (
