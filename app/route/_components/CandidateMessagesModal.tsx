@@ -5,6 +5,7 @@ import { Alert, Button, Checkbox, Modal, Spin, message } from "antd";
 import { candidateMessageStatus, previewCandidateMessages, retryCandidateMessageQueue, sendCandidateMessages,
   type CandidateMessageItem, type MessageStatus } from "@/apis/candidateMessages.api";
 import { manualRoutingError } from "./manualRouting.utils";
+import { renderCandidateMessage } from "@/lib/messages/whatsappTemplates";
 
 const key = (item: CandidateMessageItem) => `${item.publication_id}:${item.job_id}`;
 const previous = (item: CandidateMessageItem) => item.last_status === "accepted" || item.last_status === "unknown";
@@ -90,7 +91,8 @@ export default function CandidateMessagesModal({ selection, onClose }: {
           <span>{items.find(item => item.job_id === status.job_id)?.name || `Job #${status.job_id}`}</span><span>{status.status}{status.error ? ` — ${status.error}` : ""}</span>
         </div>)}</div>
       </> : <>
-        <p className="text-sm text-gray-600">Review the shared pickup details and select recipients. Each candidate receives the template in their job’s language.</p>
+        <p className="text-sm text-gray-600">Each passenger gets the approved WhatsApp message in their language, filled in with their own trip. Open “See the message” to read exactly what they receive.</p>
+        <p className="text-xs text-gray-500">The wording is fixed: WhatsApp only allows business messages that Meta has approved word for word. To change a time or place, change the trip and share it again; the message follows.</p>
         {items.some(previous) && <Checkbox checked={resend} onChange={event => {
           setResend(event.target.checked);
           if (!event.target.checked) setSelected(old => old.filter(id => !items.some(item => key(item) === id && previous(item))));
@@ -113,6 +115,7 @@ export default function CandidateMessagesModal({ selection, onClose }: {
                 <div className="break-words">{item.pickup_location || "Pickup missing"} → {item.destination || "Destination missing"}</div>
                 {item.last_status && <div className="text-amber-700">Previous confirmation: {item.last_status}{item.last_status === "unknown" ? " — check respond.io before resending" : ""}</div>}
                 {item.errors.map(issue => <div key={issue} className="text-red-700">{issue}</div>)}
+                <MessagePreview item={item} />
               </div>
             </div>
           </div>;
@@ -120,4 +123,17 @@ export default function CandidateMessagesModal({ selection, onClose }: {
       </>}
     </div>
   </Modal>;
+}
+
+function MessagePreview({ item }: { item: CandidateMessageItem }) {
+  const parts = renderCandidateMessage(item);
+  if (!parts) return null;
+  return <details className="group pt-1">
+    <summary className="cursor-pointer select-none text-[13px] text-[#3E6FB8] hover:underline">See the message</summary>
+    <div className="mt-2 whitespace-pre-wrap border-l-2 border-gray-300 bg-gray-50 px-3 py-2 text-[13px] leading-5 text-gray-800">
+      {parts.map((part, index) => part.value
+        ? <mark key={index} className={part.missing ? "bg-red-50 px-0.5 text-red-700" : "bg-transparent px-0 font-semibold text-gray-900"}>{part.text}</mark>
+        : <span key={index}>{part.text}</span>)}
+    </div>
+  </details>;
 }
