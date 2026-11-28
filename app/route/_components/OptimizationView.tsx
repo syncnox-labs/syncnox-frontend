@@ -38,7 +38,7 @@ import {
 import dayjs from "dayjs";
 
 import GoogleMaps, { MarkerData } from "@/components/GoogleMaps";
-import { Route as RouteIcon, FileText, Truck as TruckIcon, CircleX, X, Maximize2, Minimize2, ChevronUp, ChevronDown, ChevronRight, Map as MapIcon, Building2, MapPin, Milestone, Search, PenTool, Trash2, ArrowRightLeft, Settings, Pencil } from "lucide-react";
+import { Route as RouteIcon, FileText, Truck as TruckIcon, CircleX, X, Maximize2, Minimize2, ChevronUp, ChevronDown, ChevronRight, Map as MapIcon, Search, PenTool, Trash2, ArrowRightLeft, Settings, Pencil } from "lucide-react";
 import ReoptimizeTripModal from "./ReoptimizeTripModal";
 import RemoveBookingModal, { type RemovalLeg } from "./RemoveBookingModal";
 import DrawingStatusTip from "@/app/team/_components/DrawingStatusTip";
@@ -89,7 +89,7 @@ import { useVehicleStore } from "@/store/vehicle.store";
 import { useDepotStore } from "@/store/depots.store";
 import { useLocationMappingStore } from "@/store/location-mapping.store";
 import { LOCATION_TYPE_OPTIONS } from "@/apis/location-mapping.api";
-import LocationTypeIcon from "@/components/LocationTypeIcon";
+import MapMarkerSwatch from "@/components/MapMarkerSwatch";
 import { LOCATION_TYPE_COLORS, getLocationTypeColor } from "@/utils/customMapMarker";
 import RouteInfoWindow from "./RouteInfoWindow";
 import { findRoundTripPartner, isRoundTripBooking } from "./tripRemoval.utils";
@@ -2206,8 +2206,8 @@ const OptimizationView = ({
                   <div className="lang flex w-[min(272px,calc(100vw-64px))] flex-col text-[13px]">
                     <div className="pb-1.5 text-[11px] font-medium uppercase tracking-wider text-[#626E67]">Show on map</div>
                     {([
-                      { key: "stops", icon: <Milestone size={14} />, label: "Stops", count: totalStopsCount, checked: showStops, onChange: handleToggleStops },
-                      { key: "depots", icon: <Building2 size={14} />, label: "Depots", count: depots.length, checked: showDepots, onChange: handleToggleDepots },
+                      { key: "stops", icon: <MapMarkerSwatch kind="stop" muted={!showStops} />, label: "Stops", count: totalStopsCount, checked: showStops, onChange: handleToggleStops },
+                      { key: "depots", icon: <MapMarkerSwatch kind="depot" muted={!showDepots} />, label: "Depots", count: depots.length, checked: showDepots, onChange: handleToggleDepots },
                     ] as const).map(row => (
                       <label key={row.key} className="flex h-10 cursor-pointer items-center gap-2.5 sm:h-8">
                         <span aria-hidden="true" className={row.checked ? "text-[#0B5D3B]" : "text-[#9AA59F]"}>{row.icon}</span>
@@ -2220,7 +2220,7 @@ const OptimizationView = ({
 
                     {/* Additional locations: one switch for the layer, then the types it shows */}
                     <div className="flex h-10 items-center gap-2.5 sm:h-8">
-                      <span aria-hidden="true" className={showAdditionalLocations ? "text-[#0B5D3B]" : "text-[#9AA59F]"}><MapPin size={14} /></span>
+                      <span aria-hidden="true" className="inline-flex"><MapMarkerSwatch kind="location" type="other" muted={!showAdditionalLocations} /></span>
                       <button
                         type="button"
                         disabled={!showAdditionalLocations || availableLocationTypes.length === 0}
@@ -2277,7 +2277,7 @@ const OptimizationView = ({
                                 className="flex h-10 cursor-pointer select-none items-center gap-2 pl-2.5 pr-1 hover:bg-[#F3F6F4] sm:h-7">
                                 <Checkbox checked={checked} onClick={(event) => event.stopPropagation()} onChange={() => handleToggleType(type.value)}
                                   aria-label={`Show ${type.label}`} className="!m-0 shrink-0" />
-                                <LocationTypeIcon type={type.value} label={type.label} size={15} className={`shrink-0 ${checked ? "text-[#12211A]" : "text-[#9AA39E]"}`} />
+                                <MapMarkerSwatch kind="location" type={type.value} size={16} muted={!checked} />
                                 <span className={`min-w-0 flex-1 truncate text-[12px] ${checked ? "text-[#12211A]" : "text-[#626E67]"}`} title={type.label}>{type.label}</span>
                                 {type.count > 0 && <span className="tabular-nums text-[12px] text-[#626E67]">{type.count}</span>}
                               </div>
