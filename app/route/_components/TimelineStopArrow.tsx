@@ -13,8 +13,10 @@ interface StopArrowSvgProps {
   isPickup: boolean;
   isMixed?: boolean;
   displayIndex: number | string;
-  /** Jobs handled at this one visit. 2 or more draws a second outline behind (a stack) and a count badge. */
+  /** Jobs handled at this one visit. 2 or more adds a seat meter: one box per passenger. */
   jobCount?: number;
+  /** How many of those jobs are done; fills that many boxes. */
+  doneCount?: number;
   fill: string;
   stroke: string;
   textColor: string;
@@ -27,6 +29,7 @@ export const StopArrowSvg: React.FC<StopArrowSvgProps> = ({
   isMixed = false,
   displayIndex,
   jobCount = 1,
+  doneCount = 0,
   fill,
   stroke,
   textColor,
@@ -36,7 +39,13 @@ export const StopArrowSvg: React.FC<StopArrowSvgProps> = ({
   const textStr = String(displayIndex ?? "");
   const fontSize = textStr.length >= 3 ? "9" : textStr.length === 2 ? "11" : "12";
   const many = jobCount > 1;
-  const countStr = `×${jobCount > 99 ? "99+" : jobCount}`;
+  const done = Math.max(0, Math.min(doneCount, jobCount));
+  // Middle of the arrow's straight part, where the number sits
+  const mid = isMixed ? 19 : isPickup ? 22 : 15;
+  const seatWidth = jobCount <= 4 ? 3.6 : 2.7;
+  const seatGap = 1.2;
+  const seatsWidth = jobCount * seatWidth + (jobCount - 1) * seatGap;
+  const seats = Array.from({ length: many && jobCount <= 6 ? jobCount : 0 }, (_, seat) => 16 - seatsWidth / 2 + seat * (seatWidth + seatGap));
 
   const path = isMixed
     ? "M 16 2 L 21 9 L 27 9 L 27 29 L 21 29 L 16 36 L 11 29 L 5 29 L 5 9 L 11 9 Z"
@@ -60,33 +69,33 @@ export const StopArrowSvg: React.FC<StopArrowSvgProps> = ({
         strokeLinejoin="miter"
         strokeMiterlimit={4}
       />
-      {/* Several jobs at one visit: the count sits inside the shape as a second line ("×4"), so the marker never
-          grows and close stops cannot collide with a badge. One job: the stop number alone, centred as before. */}
+      {/* Several jobs at one visit: the stop number, and under it a seat meter, one small box per passenger,
+          filled when that passenger is done. The marker never grows, so close stops cannot collide.
+          Seven or more: a progress bar plus the count. One job: the stop number alone, centred as before. */}
       <text
         x="16"
-        y={many ? (isMixed ? "15" : isPickup ? "18.5" : "10.5") : (isMixed ? "19" : isPickup ? "22" : "15")}
+        y={many ? mid - 4 : mid}
         textAnchor="middle"
         dominantBaseline="central"
         fontFamily="Inter, system-ui, -apple-system, sans-serif"
         fontWeight="600"
-        fontSize={many ? (textStr.length >= 2 ? "9.5" : "11") : fontSize}
+        fontSize={many ? (textStr.length >= 3 ? "8.5" : textStr.length === 2 ? "10" : "11") : fontSize}
         fill={textColor}
       >
         {displayIndex}
       </text>
-      {many && <text
-        x="16"
-        y={isMixed ? "24.5" : isPickup ? "28" : "20.5"}
-        textAnchor="middle"
-        dominantBaseline="central"
-        fontFamily="Inter, system-ui, -apple-system, sans-serif"
-        fontWeight="700"
-        fontSize={countStr.length >= 3 ? "7.5" : "8.5"}
-        fill={textColor}
-        opacity={0.85}
-      >
-        {countStr}
-      </text>}
+      {many && jobCount <= 6 && seats.map((x, seat) => (
+        <rect key={seat} x={x} y={mid + 4} width={seatWidth} height={4}
+          fill={seat < done ? textColor : fill} stroke={textColor} strokeWidth={0.9} />
+      ))}
+      {many && jobCount > 6 && <>
+        <rect x={7} y={mid + 4} width={12} height={4} fill={fill} stroke={textColor} strokeWidth={0.9} />
+        {done > 0 && <rect x={7} y={mid + 4} width={(12 * done) / jobCount} height={4} fill={textColor} />}
+        <text x="23.2" y={mid + 6.3} textAnchor="middle" dominantBaseline="central"
+          fontFamily="Inter, system-ui, -apple-system, sans-serif" fontWeight="700" fontSize="7.5" fill={textColor}>
+          {jobCount > 99 ? "99+" : jobCount}
+        </text>
+      </>}
     </svg>
   );
 };
@@ -112,8 +121,10 @@ export interface TimelineStopArrowProps {
   isPickup: boolean;
   /** One physical visit containing both drop-offs and pickups. */
   isMixed?: boolean;
-  /** Jobs handled at this one visit (stack + count badge when 2 or more). */
+  /** Jobs handled at this one visit (seat meter when 2 or more). */
   jobCount?: number;
+  /** Jobs at this visit that are done. */
+  doneCount?: number;
   /** Stop number displayed inside the arrow body (e.g. 1, 2, 6) */
   displayIndex: number | string;
   /**
@@ -165,6 +176,7 @@ export const TimelineStopArrow = React.forwardRef<
     isMixed = false,
     displayIndex,
     jobCount = 1,
+    doneCount = 0,
     routeColor,
     isStopDone = false,
     isStopPartlyDone = false,
@@ -287,6 +299,7 @@ export const TimelineStopArrow = React.forwardRef<
         isMixed={isMixed}
         displayIndex={displayIndex}
         jobCount={jobCount}
+        doneCount={doneCount}
         fill={arrowFill}
         stroke={arrowStroke}
         textColor={arrowTextColor}

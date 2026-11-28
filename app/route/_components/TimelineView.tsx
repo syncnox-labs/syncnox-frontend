@@ -1899,7 +1899,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({
                 { label: "Pickup", node: <StopArrowSvg isPickup displayIndex="" fill="#fff" stroke="#0B5D3B" textColor="#0B5D3B" /> },
                 { label: "Drop-off", node: <StopArrowSvg isPickup={false} displayIndex="" fill="#fff" stroke="#0B5D3B" textColor="#0B5D3B" /> },
                 { label: "Pickup and drop-off at one visit", node: <StopArrowSvg isPickup isMixed displayIndex="" fill="#fff" stroke="#0B5D3B" textColor="#0B5D3B" /> },
-                { label: "Several jobs at one stop (×4 = four jobs)", node: <StopArrowSvg isPickup displayIndex="3" jobCount={4} fill="#fff" stroke="#0B5D3B" textColor="#0B5D3B" /> },
+                { label: "Several jobs at one stop: one box per passenger, filled when done", node: <StopArrowSvg isPickup displayIndex="3" jobCount={4} doneCount={1} fill="#fff" stroke="#0B5D3B" textColor="#0B5D3B" /> },
 
               ].map(item => (
                 <div key={item.label} className="flex items-center gap-3">
@@ -3537,6 +3537,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({
                                           aria-label={`Stop ${displayIndex}: ${isMixed ? "Drop-off and pickup" : stopTypeLabel}${count > 1 ? `, ${count} jobs` : ""}`}
                                           displayIndex={displayIndex}
                                           jobCount={count}
+                                          doneCount={Math.min(doneCount, count)}
                                           routeColor={routeColor}
                                           isStopDone={isStopDone}
                                           isStopPartlyDone={isStopPartlyDone}
