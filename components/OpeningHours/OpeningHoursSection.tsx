@@ -28,7 +28,7 @@ export default function OpeningHoursSection({ kind, id, name }: { kind: "depot" 
             <Clock size={17} aria-hidden="true" />Opening hours
           </h3>
           <p className="m-0 mt-0.5 text-[13px]" style={{ color: "#4A5750" }}>
-            When {name} is open, so routes start, stop and return only when someone is there.
+            Route planning uses these so drivers only arrive when it is open.
           </p>
         </div>
         <span className="border px-2 py-0.5 text-[11px] font-medium" style={{ borderColor: "#E0C48A", background: "#FFF8E8", color: "#7A5200" }}
@@ -36,7 +36,7 @@ export default function OpeningHoursSection({ kind, id, name }: { kind: "depot" 
           Preview, not saved yet
         </span>
       </div>
-      <OpeningHoursEditor kind={kind} value={value} onChange={(next) => setDraftHours(key, next)} />
+      <OpeningHoursEditor kind={kind} name={name} value={value} onChange={(next) => setDraftHours(key, next)} />
     </section>
   );
 }
