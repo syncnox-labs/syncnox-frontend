@@ -1,4 +1,5 @@
 "use client";
+import { emptyArt, kindFromText, type EmptyKind } from "@/lib/empty/emptyArt";
 import { createContext, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 
 /**
@@ -110,8 +111,15 @@ export function PageHeader({ kicker, title, description, actions }: { kicker?: R
 }
 
 /** Empty state line inside a panel. */
-export function Empty({ children }: { children: ReactNode }) {
-  return <p className="m-0 py-6 text-center text-[13px]" style={{ color: ink.muted }}>{children}</p>;
+export function Empty({ children, kind }: { children: ReactNode; kind?: EmptyKind }) {
+  // A small line drawing above the message, chosen from the words when no kind is given
+  const art = emptyArt(kind ?? kindFromText(typeof children === "string" ? children : ""), 44);
+  return (
+    <div className="flex flex-col items-center gap-2 py-6 text-center">
+      <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: art }} />
+      <p className="m-0 max-w-[42ch] text-[13px]" style={{ color: ink.subtle }}>{children}</p>
+    </div>
+  );
 }
 
 /**

@@ -1,4 +1,5 @@
 "use client";
+import { emptyArt, kindFromText, type EmptyKind } from "@/lib/empty/emptyArt";
 import { AreaLoader } from "@/components/ui/Loader";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useMemo } from "react";
@@ -33,6 +34,10 @@ export interface BaseTableProps<TData = any> {
   // Optional - States
   loading?: boolean; // Show loading spinner
   emptyMessage?: string; // Message to display when there's no data
+  /** Drawing above the empty message; guessed from the message when left out. */
+  emptyKind?: EmptyKind;
+  /** One quieter line under the empty message, e.g. what to do next. */
+  emptyHint?: string;
   minHeight?: number; // Minimum height for loading/empty states (default: 300)
 
   // Optional - Callbacks
@@ -87,6 +92,8 @@ export default function BaseTable<TData = any>({
   paginationPageSize = 100,
   loading = false,
   emptyMessage = "No data available",
+  emptyKind,
+  emptyHint,
   minHeight = 300,
   getRowId,
   onRowClicked,
@@ -190,13 +197,13 @@ export default function BaseTable<TData = any>({
   }, [getRowId]);
 
   const overlayNoRowsTemplate = useMemo(() => {
-    return `<div class="flex flex-col items-center justify-center p-6 text-gray-500">
-      <svg class="w-12 h-12 mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-      </svg>
-      <span class="text-base font-medium text-gray-500">${emptyMessage}</span>
+    const esc = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+    return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:24px;text-align:center">
+      <div style="margin-bottom:10px">${emptyArt(emptyKind ?? kindFromText(emptyMessage), 72)}</div>
+      <span style="font-size:15px;font-weight:500;color:#12211A">${esc(emptyMessage)}</span>
+      ${emptyHint ? `<span style="font-size:13px;color:#626E67;max-width:46ch">${esc(emptyHint)}</span>` : ""}
     </div>`;
-  }, [emptyMessage]);
+  }, [emptyMessage, emptyKind, emptyHint]);
 
   // Loading state
   if (loading) {

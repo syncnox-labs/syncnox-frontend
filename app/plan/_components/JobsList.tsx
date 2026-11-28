@@ -327,6 +327,8 @@ export default function JobsList() {
         themeParams={tableTheme}
         rowData={displayedJobs}
         emptyMessage={emptyMessage}
+        emptyKind="jobs"
+        emptyHint={nearestDate ? `Pick another date or status above, or add jobs for this day.` : "Add jobs one at a time or upload a file to get started."}
         loading={isJobsLoading || !jobsListActive}
         pagination={true}
         paginationPageSize={100}
