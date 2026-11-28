@@ -200,8 +200,8 @@ export default function BaseTable<TData = any>({
     const esc = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
     return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:24px;text-align:center">
       <div style="margin-bottom:6px">${emptyArt(emptyKind ?? kindFromText(emptyMessage), 48)}</div>
-      <span style="font-size:14px;font-weight:500;color:#3A4740">${esc(emptyMessage)}</span>
-      ${emptyHint ? `<span style="font-size:13px;color:#626E67;max-width:46ch">${esc(emptyHint)}</span>` : ""}
+      <span style="font-size:14px;font-weight:500;color:#44484C">${esc(emptyMessage)}</span>
+      ${emptyHint ? `<span style="font-size:13px;color:#6B7075;max-width:46ch">${esc(emptyHint)}</span>` : ""}
     </div>`;
   }, [emptyMessage, emptyKind, emptyHint]);
 

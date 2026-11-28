@@ -117,7 +117,7 @@ export function Empty({ children, kind }: { children: ReactNode; kind?: EmptyKin
   return (
     <div className="flex flex-col items-center gap-1.5 py-6 text-center">
       <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: art }} />
-      <p className="m-0 max-w-[42ch] text-[13px]" style={{ color: ink.subtle }}>{children}</p>
+      <p className="m-0 max-w-[42ch] text-[13px]" style={{ color: "#6B7075" }}>{children}</p>
     </div>
   );
 }
