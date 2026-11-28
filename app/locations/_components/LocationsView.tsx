@@ -18,6 +18,7 @@ import {
   LOCATION_TYPE_OPTIONS,
 } from "@/apis/location-mapping.api";
 import DepotForm from "@/app/depot/_components/DepotForm";
+import OpeningHoursSection from "@/components/OpeningHours/OpeningHoursSection";
 import DepotCard from "@/app/depot/_components/DepotCard";
 import CreateDepotModal from "@/app/depot/_components/CreateDepotModal";
 import LocationMappingCard from "@/app/location-mapping/_components/LocationMappingCard";
@@ -614,6 +615,7 @@ export default function LocationsView({ defaultTab = "depots" }: LocationsViewPr
                     onCancel={() => {}}
                     existingDepots={depots}
                   />
+                  <OpeningHoursSection kind="depot" id={selectedDepot.id} name={selectedDepot.name} />
                 </div>
               </>
             ) : (
@@ -789,6 +791,7 @@ export default function LocationsView({ defaultTab = "depots" }: LocationsViewPr
                       isInline
                       existingLocations={locationMappings}
                     />
+                    <OpeningHoursSection kind="location" id={selectedMapping.id} name={selectedMapping.name} />
                   </div>
                 </>
               ) : (
