@@ -36,7 +36,7 @@ export default function AntdConfigProvider({
       // Empty lists, tables and dropdowns: the same line drawings as the rest of the app
       renderEmpty={(name) => (
         <div className="flex flex-col items-center gap-1.5 py-4 text-center">
-          <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: emptyArt(name === "Select" || name === "Cascader" || name === "TreeSelect" ? "search" : "generic", name === "Select" || name === "Cascader" || name === "TreeSelect" ? 36 : 52) }} />
+          <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: emptyArt(name === "Select" || name === "Cascader" || name === "TreeSelect" ? "search" : "generic", name === "Select" || name === "Cascader" || name === "TreeSelect" ? 20 : 28) }} />
           <span className="text-[13px] text-[#626E67]">{name === "Select" || name === "Cascader" || name === "TreeSelect" ? "No matches" : "Nothing here yet"}</span>
         </div>
       )}

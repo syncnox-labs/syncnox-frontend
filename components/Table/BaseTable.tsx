@@ -199,8 +199,8 @@ export default function BaseTable<TData = any>({
   const overlayNoRowsTemplate = useMemo(() => {
     const esc = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
     return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:24px;text-align:center">
-      <div style="margin-bottom:10px">${emptyArt(emptyKind ?? kindFromText(emptyMessage), 72)}</div>
-      <span style="font-size:15px;font-weight:500;color:#12211A">${esc(emptyMessage)}</span>
+      <div style="margin-bottom:6px">${emptyArt(emptyKind ?? kindFromText(emptyMessage), 32)}</div>
+      <span style="font-size:14px;font-weight:500;color:#3A4740">${esc(emptyMessage)}</span>
       ${emptyHint ? `<span style="font-size:13px;color:#626E67;max-width:46ch">${esc(emptyHint)}</span>` : ""}
     </div>`;
   }, [emptyMessage, emptyKind, emptyHint]);

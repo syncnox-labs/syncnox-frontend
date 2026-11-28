@@ -113,9 +113,9 @@ export function PageHeader({ kicker, title, description, actions }: { kicker?: R
 /** Empty state line inside a panel. */
 export function Empty({ children, kind }: { children: ReactNode; kind?: EmptyKind }) {
   // A small line drawing above the message, chosen from the words when no kind is given
-  const art = emptyArt(kind ?? kindFromText(typeof children === "string" ? children : ""), 44);
+  const art = emptyArt(kind ?? kindFromText(typeof children === "string" ? children : ""), 24);
   return (
-    <div className="flex flex-col items-center gap-2 py-6 text-center">
+    <div className="flex flex-col items-center gap-1.5 py-6 text-center">
       <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: art }} />
       <p className="m-0 max-w-[42ch] text-[13px]" style={{ color: ink.subtle }}>{children}</p>
     </div>

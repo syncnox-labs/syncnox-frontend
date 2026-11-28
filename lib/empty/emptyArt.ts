@@ -1,33 +1,27 @@
 /**
- * Empty-state drawings, in the same line style as the loader: thin gray-green outlines with one
- * brand-green accent and a short dashed "route" line. Plain SVG strings, so they work in React
- * (dangerouslySetInnerHTML) and in AG Grid's HTML overlay alike. 64 x 64, no fills behind shapes.
+ * Empty states: one quiet icon, the same Phosphor "light" line icons the rest of the app uses,
+ * in muted gray with no accent colour, no frame and no decoration. Plain SVG strings so they work
+ * in React and in AG Grid's HTML overlay alike.
  */
 export type EmptyKind = "jobs" | "routes" | "schedule" | "search" | "team" | "vehicles" | "locations" | "chart" | "generic";
 
-const B = 'stroke="#C3CFC8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"';
-const G = 'stroke="#0B5D3B" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"';
-const D = 'stroke="#8CCB98" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="2.5 3.5" fill="none"';
-// A soft ground line under every drawing, so they sit on the page rather than float
-const GROUND = `<path d="M10 58h44" ${B} stroke-opacity=".55"/>`;
-
-const ART: Record<EmptyKind, string> = {
-  jobs: `<path d="M18 12h28v40H18z" ${B}/><path d="M24 24h16M24 31h16M24 38h10" ${B}/><path d="M26 9h12v6H26z" ${G}/><path d="M24 45h6" ${D}/>`,
-  routes: `<path d="M19 46c9 0 7-14 15-16s9-4 11-8" ${D}/><path d="M18 26a6 6 0 0 1 6 6c0 5-6 11-6 11s-6-6-6-11a6 6 0 0 1 6-6z" ${B}/><path d="M18 31.5v.01" ${B}/><path d="M46 12v18M46 12h8v6h-8" ${G}/>`,
-  schedule: `<path d="M12 16h40v36H12z" ${B}/><path d="M12 25h40M22 11v8M42 11v8M20 32h6M29 32h6M38 32h6M20 40h6M29 40h6" ${B}/><path d="M38 39h7v7h-7z" ${G}/>`,
-  search: `<path d="M28 14a12 12 0 1 1 0 24 12 12 0 0 1 0-24z" ${B}/><path d="M37 35l11 11" ${B}/><path d="M21 22a9 9 0 0 1 7-4" ${G}/><path d="M14 50h18" ${D}/>`,
-  team: `<path d="M24 18a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM13 48c0-7 5-12 11-12s11 5 11 12" ${B}/><path d="M42 22a5 5 0 1 1 0 10 5 5 0 0 1 0-10z" ${G}/><path d="M36 48c0-6 3-10 7-11 5 0 8 4 8 11" ${G}/>`,
-  vehicles: `<path d="M10 22h28v20H10zM38 28h9l7 7v7H38" ${B}/><path d="M18 46a4 4 0 1 1 0 .01M46 46a4 4 0 1 1 0 .01" ${G}/><path d="M15 29h16" ${D}/>`,
-  locations: `<path d="M10 18l14-5 16 5 14-5v34l-14 5-16-5-14 5z" ${B}/><path d="M24 13v34M40 18v34" ${B} stroke-opacity=".6"/><path d="M32 22a6 6 0 0 1 6 6c0 5-6 11-6 11s-6-6-6-11a6 6 0 0 1 6-6z" ${G}/>`,
-  chart: `<path d="M12 50V14M12 50h42" ${B}/><path d="M20 42v6M29 34v14M38 38v10" ${B}/><path d="M47 24v24" ${G}/><path d="M18 30l10-8 9 5 12-10" ${D}/>`,
-  generic: `<path d="M12 30l8-14h24l8 14v18H12z" ${B}/><path d="M12 30h12l3 5h10l3-5h12" ${G}/>`,
+const ICON: Record<EmptyKind, string> = {
+  jobs: "<path d=\"M166,152a6,6,0,0,1-6,6H96a6,6,0,0,1,0-12h64A6,6,0,0,1,166,152Zm-6-38H96a6,6,0,0,0,0,12h64a6,6,0,0,0,0-12Zm54-66V216a14,14,0,0,1-14,14H56a14,14,0,0,1-14-14V48A14,14,0,0,1,56,34H93.17a45.91,45.91,0,0,1,69.66,0H200A14,14,0,0,1,214,48ZM94,64v2h68V64a34,34,0,0,0-68,0ZM202,48a2,2,0,0,0-2-2H170.33A45.77,45.77,0,0,1,174,64v8a6,6,0,0,1-6,6H88a6,6,0,0,1-6-6V64a45.77,45.77,0,0,1,3.67-18H56a2,2,0,0,0-2,2V216a2,2,0,0,0,2,2H200a2,2,0,0,0,2-2Z\"/>", // ClipboardText
+  routes: "<path d=\"M200,170a30.05,30.05,0,0,0-29.4,24H72a34,34,0,0,1,0-68h96a38,38,0,0,0,0-76H72a6,6,0,0,0,0,12h96a26,26,0,0,1,0,52H72a46,46,0,0,0,0,92h98.6A30,30,0,1,0,200,170Zm0,48a18,18,0,1,1,18-18A18,18,0,0,1,200,218Z\"/>", // Path
+  schedule: "<path d=\"M208,34H182V24a6,6,0,0,0-12,0V34H86V24a6,6,0,0,0-12,0V34H48A14,14,0,0,0,34,48V208a14,14,0,0,0,14,14H208a14,14,0,0,0,14-14V48A14,14,0,0,0,208,34ZM48,46H74V56a6,6,0,0,0,12,0V46h84V56a6,6,0,0,0,12,0V46h26a2,2,0,0,1,2,2V82H46V48A2,2,0,0,1,48,46ZM208,210H48a2,2,0,0,1-2-2V94H210V208A2,2,0,0,1,208,210Z\"/>", // CalendarBlank
+  search: "<path d=\"M228.24,219.76l-51.38-51.38a86.15,86.15,0,1,0-8.48,8.48l51.38,51.38a6,6,0,0,0,8.48-8.48ZM38,112a74,74,0,1,1,74,74A74.09,74.09,0,0,1,38,112Z\"/>", // MagnifyingGlass
+  team: "<path d=\"M243.6,148.8a6,6,0,0,1-8.4-1.2A53.58,53.58,0,0,0,192,126a6,6,0,0,1,0-12,26,26,0,1,0-25.18-32.5,6,6,0,0,1-11.62-3,38,38,0,1,1,59.91,39.63A65.69,65.69,0,0,1,244.8,140.4,6,6,0,0,1,243.6,148.8ZM189.19,213a6,6,0,0,1-2.19,8.2,5.9,5.9,0,0,1-3,.81,6,6,0,0,1-5.2-3,59,59,0,0,0-101.62,0,6,6,0,1,1-10.38-6A70.1,70.1,0,0,1,103,182.55a46,46,0,1,1,50.1,0A70.1,70.1,0,0,1,189.19,213ZM128,178a34,34,0,1,0-34-34A34,34,0,0,0,128,178ZM70,120a6,6,0,0,0-6-6A26,26,0,1,1,89.18,81.49a6,6,0,1,0,11.62-3,38,38,0,1,0-59.91,39.63A65.69,65.69,0,0,0,11.2,140.4a6,6,0,1,0,9.6,7.2A53.58,53.58,0,0,1,64,126,6,6,0,0,0,70,120Z\"/>", // UsersThree
+  vehicles: "<path d=\"M252.55,108.09,207,55a14,14,0,0,0-10.74-5H32A14,14,0,0,0,18,64V176a14,14,0,0,0,14,14H50.6a30,30,0,0,0,58.8,0h53.2a30,30,0,0,0,58.8,0H240a14,14,0,0,0,14-14V112A6,6,0,0,0,252.55,108.09Zm-54.7-45.32L234.94,106H174V62h22.26A2,2,0,0,1,197.85,62.77ZM102,106V62h60v44ZM32,62H90v44H30V64A2,2,0,0,1,32,62ZM80,202a18,18,0,1,1,18-18A18,18,0,0,1,80,202Zm112,0a18,18,0,1,1,18-18A18,18,0,0,1,192,202Zm48-24H221.4a30,30,0,0,0-58.8,0H109.4a30,30,0,0,0-58.8,0H32a2,2,0,0,1-2-2V118H242v58A2,2,0,0,1,240,178Z\"/>", // Van
+  locations: "<path d=\"M128,66a38,38,0,1,0,38,38A38,38,0,0,0,128,66Zm0,64a26,26,0,1,1,26-26A26,26,0,0,1,128,130Zm0-112a86.1,86.1,0,0,0-86,86c0,30.91,14.34,63.74,41.47,94.94a252.32,252.32,0,0,0,41.09,38,6,6,0,0,0,6.88,0,252.32,252.32,0,0,0,41.09-38c27.13-31.2,41.47-64,41.47-94.94A86.1,86.1,0,0,0,128,18Zm0,206.51C113,212.93,54,163.62,54,104a74,74,0,0,1,148,0C202,163.62,143,212.93,128,224.51Z\"/>", // MapPin
+  chart: "<path d=\"M224,202H214V40a6,6,0,0,0-6-6H152a6,6,0,0,0-6,6V82H96a6,6,0,0,0-6,6v42H48a6,6,0,0,0-6,6v66H32a6,6,0,0,0,0,12H224a6,6,0,0,0,0-12ZM158,46h44V202H158ZM102,94h44V202H102ZM54,142H90v60H54Z\"/>", // ChartBar
+  generic: "<path d=\"M208,34H48A14,14,0,0,0,34,48V208a14,14,0,0,0,14,14H208a14,14,0,0,0,14-14V48A14,14,0,0,0,208,34ZM48,46H208a2,2,0,0,1,2,2V154H179.31a13.94,13.94,0,0,0-9.9,4.1L150.1,177.41a2,2,0,0,1-1.41.59H107.31a2,2,0,0,1-1.41-.58L86.59,158.1a13.94,13.94,0,0,0-9.9-4.1H46V48A2,2,0,0,1,48,46ZM208,210H48a2,2,0,0,1-2-2V166H76.69a2,2,0,0,1,1.41.58L97.41,185.9a13.94,13.94,0,0,0,9.9,4.1h41.38a13.94,13.94,0,0,0,9.9-4.1l19.31-19.31a2,2,0,0,1,1.41-.59H210v42A2,2,0,0,1,208,210Z\"/>", // Tray
 };
 
-export function emptyArt(kind: EmptyKind = "generic", size = 64): string {
-  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">${GROUND}${ART[kind] ?? ART.generic}</svg>`;
+export function emptyArt(kind: EmptyKind = "generic", size = 32): string {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 256 256" fill="#A3ADA7" aria-hidden="true">${ICON[kind] ?? ICON.generic}</svg>`;
 }
 
-/** Guess the drawing from a message, so existing callers get a fitting one without changes. */
+/** Guess the icon from a message, so existing callers get a fitting one without changes. */
 export function kindFromText(text: string): EmptyKind {
   const t = text.toLowerCase();
   if (/match|search|found|filter/.test(t)) return "search";
