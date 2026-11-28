@@ -215,7 +215,7 @@ export function Card({ kicker, title, link, action, children, className = "" }: 
 }) {
   const about = useContext(AboutContext);
   return (
-    <section className={`kit-pad flex min-w-0 flex-col ${className}`} style={{ background: ink.surface }}>
+    <section className={`kit-pad flex min-w-0 flex-col ${className}`} style={{ background: `var(--kit-card, ${ink.surface})` }}>
       <div className="flex items-start justify-between gap-4">
         <Eyebrow>{kicker}</Eyebrow>
         {link && <TextLink onClick={link.onClick}>{link.label}</TextLink>}
@@ -303,8 +303,8 @@ export function Figure({ value, label, note, onClick }: { value: ReactNode; labe
   );
   const box = "kit-pad-tile flex min-w-0 flex-col items-start text-left";
   return onClick
-    ? <button type="button" onClick={onClick} className={`${box} cursor-pointer border-0 font-[inherit] transition-colors hover:!bg-[#EAEFEC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0B5D3B]`} style={{ background: ink.surface }}>{body}</button>
-    : <div className={box} style={{ background: ink.surface }}>{body}</div>;
+    ? <button type="button" onClick={onClick} className={`${box} cursor-pointer border-0 font-[inherit] transition-colors hover:!bg-[#EAEFEC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0B5D3B]`} style={{ background: `var(--kit-card, ${ink.surface})` }}>{body}</button>
+    : <div className={box} style={{ background: `var(--kit-card, ${ink.surface})` }}>{body}</div>;
 }
 
 /** One headline figure in a small card: a bare icon, "9 active routes" in bold, and one gray line under it. */
