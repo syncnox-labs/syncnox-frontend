@@ -72,7 +72,7 @@ export interface MarkerData {
   stopType?: string;
   /** The visit's own progress (completed, partly_done, failed, skipped); wins over the job's status. */
   stopStatus?: string;
-  /** Jobs handled at this one visit; 2 or more draws the stacked pin with a count. */
+  /** Jobs handled at this one visit; 2 or more adds the seat meter inside the marker. */
   jobCount?: number;
   draggable?: boolean;
   /** Index of the route this marker belongs to, used for route focus filtering. */

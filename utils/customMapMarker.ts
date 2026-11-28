@@ -47,8 +47,8 @@ export const getLocationTypeColor = (type?: string): string => {
 
 /**
  * Map marker icons as SVG data URLs. Three kinds, three shapes, so a glance tells them apart:
- * - Stop: a pin in the trip's colour with the stop number. A small arrow in the same colour says
- *   pickup (up) or drop-off (down), matching the timeline. No extra colours.
+ * - Stop: the timeline's own shape in the trip's colour with the stop number: an arrow up for a pickup,
+ *   down for a drop-off, both ends for a visit that does both. Other kinds of stop keep a numbered pin.
  * - Depot: a dark square with a house (start) or flag (end), centred on the place.
  * - Additional location: a white square tile with the type's icon in dark ink, centred and drawn under stops.
  *   It is reference, not work, so it is smaller and quieter than a stop.
@@ -116,31 +116,51 @@ export const createCustomMarkerIcon = (
   const ink = filled ? "#ffffff" : color;
   const ring = isNew ? "#1F845A" : color;
 
-  // Several jobs at one stop: the count is a second line inside the pin head ("×4"), so the pin keeps its size and
-  // pins that sit close together do not run into a tag.
+  // Several jobs at one stop: a seat meter inside the marker (see below), so markers keep their size.
   const many = jobCount > 1;
-  const pinPath = "M16 1C9.9 1 5 5.9 5 12c0 7.4 11 23 11 23s11-15.6 11-23C27 5.9 22.1 1 16 1z";
-  const countLabel = `×${jobCount > 99 ? "99+" : jobCount}`;
-  const count = many ? `<text x="16" y="17.3" font-family="Inter, Arial, sans-serif" font-size="${countLabel.length > 3 ? 6.5 : 7.5}" font-weight="700" fill="${ink}" fill-opacity="0.85" text-anchor="middle" dominant-baseline="central">${countLabel}</text>` : "";
-
-  // Pickup arrow points up, drop-off down, both in the pin's own colour (as on the timeline).
+  // Shuttle stops use the timeline's own shapes, so a stop looks the same on the map and on the timeline:
+  // an arrow up for a pickup, down for a drop-off, both ends for a visit that does both. Other stops keep the pin.
   const type = String(stopType || "").toLowerCase();
-  const arrow = type === "pickup" || type === "pick_up" ? "up" : type === "dropoff" || type === "drop_off" ? "down" : type === "pickup_dropoff" ? "both" : null;
-  const arrowPath = arrow === "up" ? "M12 19V5m-6 6 6-6 6 6" : arrow === "down" ? "M12 5v14m6-6-6 6-6-6" : "m7 7 5-5 5 5M12 2v20m-5-5 5 5 5-5";
-  const bx = 27;
-  const badge = arrow ? `<circle cx="${bx}" cy="5" r="6.5" fill="#ffffff" stroke="${color}" stroke-width="1.5"/>
-      <g transform="translate(${bx - 5.4},-0.4) scale(0.45)" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="${arrowPath}"/></g>` : "";
-  // The same dark pencil disc the timeline shows on edited stops.
-  const ey = 5;
-  const edited = isTimeEdited ? `<circle cx="5" cy="${ey}" r="6" fill="#12211A" stroke="#ffffff" stroke-width="1.5"/>
-      <g transform="translate(1.4,${ey - 3.6}) scale(0.3)" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></g>` : "";
+  const shape = type === "pickup" || type === "pick_up" ? "pickup" : type === "dropoff" || type === "drop_off" ? "dropoff" : type === "pickup_dropoff" ? "mixed" : null;
+  const SHAPES = {
+    pickup: { d: "M 16 2 L 21 10 L 27 10 L 27 34 L 5 34 L 5 10 L 11 10 Z", mid: 22, tipY: 34 },
+    dropoff: { d: "M 6 2 L 27 2 L 27 27 L 21 27 L 16 36 L 11 27 L 5 27 L 5 2 Z", mid: 15, tipY: 36 },
+    mixed: { d: "M 16 2 L 21 9 L 27 9 L 27 29 L 21 29 L 16 36 L 11 29 L 5 29 L 5 9 L 11 9 Z", mid: 19, tipY: 36 },
+  } as const;
 
+  // The same dark pencil disc the timeline shows on edited stops.
+  const edited = isTimeEdited ? `<circle cx="3" cy="3" r="5.5" fill="#12211A" stroke="#ffffff" stroke-width="1.5"/>
+      <g transform="translate(-0.4,-0.4) scale(0.28)" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></g>` : "";
+  const label = String(number);
+  const font = label.length >= 3 ? 9 : label.length === 2 ? 11 : 12;
+
+  if (shape) {
+    const { d, mid, tipY } = SHAPES[shape];
+    // Several jobs at one stop: the timeline's seat meter, one box per passenger (all filled once the stop is done).
+    let meter = "";
+    if (many) {
+      const n = Math.min(jobCount, 6), w = n <= 4 ? 3.6 : 2.7, gap = 1.2, total = n * w + (n - 1) * gap;
+      const done = status === "completed";
+      meter = jobCount <= 6
+        ? Array.from({ length: n }, (_, k) => `<rect x="${(16 - total / 2 + k * (w + gap)).toFixed(2)}" y="${mid + 4}" width="${w}" height="4" fill="${done ? ink : fill}" stroke="${ink}" stroke-width="0.9"/>`).join("")
+        : `<rect x="7" y="${mid + 4}" width="12" height="4" fill="${done ? ink : fill}" stroke="${ink}" stroke-width="0.9"/><text x="23.2" y="${mid + 6.3}" font-family="Inter, Arial, sans-serif" font-size="7.5" font-weight="700" fill="${ink}" text-anchor="middle" dominant-baseline="central">${jobCount > 99 ? "99+" : jobCount}</text>`;
+    }
+    const width = 34 * scale, height = 42 * scale;
+    const svg = `<svg width="${width}" height="${height}" viewBox="-1 -2 34 42" xmlns="http://www.w3.org/2000/svg"><defs>${SHADOW}</defs>
+      <path d="${d}" fill="${fill}" stroke="${ring}" stroke-width="${isNew ? 2.75 : 1.75}" stroke-linejoin="miter" filter="url(#s)"/>
+      <text x="16" y="${many ? mid - 4 : mid}" font-family="Inter, Arial, sans-serif" font-size="${many ? Math.min(font, 11) : font}" font-weight="600" fill="${ink}" text-anchor="middle" dominant-baseline="central">${label}</text>
+      ${meter}${edited}</svg>`;
+    // Anchor at the arrow's tip (drop-off, both) or the middle of its base (pickup).
+    return toIcon(svg, width, height, width * (17 / 34), height * ((tipY + 2) / 42));
+  }
+
+  const pinPath = "M16 1C9.9 1 5 5.9 5 12c0 7.4 11 23 11 23s11-15.6 11-23C27 5.9 22.1 1 16 1z";
   const width = 36 * scale;
   const height = 44 * scale;
   const svg = `<svg width="${width}" height="${height}" viewBox="-2 -2 36 44" xmlns="http://www.w3.org/2000/svg"><defs>${SHADOW}</defs>
     <path d="${pinPath}" fill="${fill}" stroke="${ring}" stroke-width="${isNew ? 3 : 2}" filter="url(#s)"/>
-    <text x="16" y="${many ? 9.3 : 12.5}" font-family="Inter, Arial, sans-serif" font-size="${many ? 9.5 : 11}" font-weight="600" fill="${ink}" text-anchor="middle" dominant-baseline="central">${number}</text>
-    ${badge}${edited}${count}</svg>`;
+    <text x="16" y="12.5" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="600" fill="${ink}" text-anchor="middle" dominant-baseline="central">${label}</text>
+    ${edited}</svg>`;
   // Anchor at the pin's tip.
   return toIcon(svg, width, height, width * (18 / 36), height * (37 / 44));
 };
