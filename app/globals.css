@@ -1067,18 +1067,20 @@ body {
 /* reload 1795636778 */
 /* reload 1795637534 */
 
-/* Syncnox loader (components/ui/Loader.tsx): the logo builds facet by facet */
-.snx-loader { display: inline-flex; line-height: 0; }
-.snx-loader path { opacity: 0.12; transform-box: fill-box; transform-origin: center; animation: snx-facet 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
-.snx-loader path:nth-child(2) { animation-delay: 0.12s; }
-.snx-loader path:nth-child(3) { animation-delay: 0.24s; }
-.snx-loader path:nth-child(4) { animation-delay: 0.36s; }
-.snx-loader path:nth-child(5) { animation-delay: 0.48s; }
-@keyframes snx-facet { 0% { opacity: 0.12; transform: scale(0.86); } 18% { opacity: 1; transform: scale(1); } 62% { opacity: 1; transform: scale(1); } 85%, 100% { opacity: 0.12; transform: scale(0.86); } }
-/* antd Spin uses our loader everywhere; drop antd's own dot box and animation */
-.ant-spin .ant-spin-dot.snx-loader { width: auto; height: auto; animation: none; transform: none; font-size: 24px; }
-.ant-spin-sm .ant-spin-dot.snx-loader { font-size: 16px; }
-.ant-spin-lg .ant-spin-dot.snx-loader { font-size: 36px; }
+/* Syncnox loader (components/ui/Loader.tsx): the mark's outline, traced */
+.snx-loader { display: inline-flex; line-height: 0; --sw: 90; }
+.snx-loader path { stroke-width: var(--sw); }
+.snx-loader .snx-inner { stroke: #E6ECE8; }
+.snx-loader .snx-base { stroke: #D7E2DB; }
+.snx-loader .snx-tail { stroke: #8CCB98; stroke-dasharray: 30 70; animation: snx-tail 1.6s linear infinite; }
+.snx-loader .snx-trace { stroke: #0B5D3B; stroke-width: calc(var(--sw) * 1.2); stroke-dasharray: 16 84; animation: snx-trace 1.6s linear infinite; }
+@keyframes snx-trace { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }
+@keyframes snx-tail { from { stroke-dashoffset: 14; } to { stroke-dashoffset: -86; } }
+/* antd Spin uses our loader everywhere; drop antd's own dot box and animation. Line weight per size. */
+.ant-spin .ant-spin-dot.snx-loader { width: auto; height: auto; animation: none; transform: none; font-size: 26px; --sw: 100; }
+.ant-spin-sm .ant-spin-dot.snx-loader { font-size: 18px; --sw: 130; }
+.ant-spin-lg .ant-spin-dot.snx-loader { font-size: 40px; --sw: 72; }
 @media (prefers-reduced-motion: reduce) {
-  .snx-loader path { animation: none; opacity: 1; transform: none; }
+  .snx-loader .snx-tail, .snx-loader .snx-trace { animation: none; stroke-dasharray: none; opacity: 0; }
+  .snx-loader .snx-base { stroke: #0B5D3B; }
 }
