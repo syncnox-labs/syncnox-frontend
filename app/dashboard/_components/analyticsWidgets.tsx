@@ -4,7 +4,7 @@ import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import { Spin } from "antd";
 import { Card, Empty, ink } from "@/components/ui/kit";
-import { HeroArea, LabeledBars, MixRing, StackedColumns, Waffle } from "./charts";
+import { LabeledBars, MixRing, PeakArea, Waffle } from "./charts";
 import { fetchJobs } from "@/apis/jobs.api";
 import { TYPE_DEFAULT_SEATS } from "@/app/vehicle/_components/VehicleLoadEditor";
 import type { Job } from "@/types/job.type";
@@ -97,108 +97,45 @@ function worksOn(member: Team, day: (typeof WEEK)[number]) {
   return item && item.enabled !== false ? { works: true, start: item.start_time ?? null, end: item.end_time ?? null } : { works: false, start: null, end: null };
 }
 
-
-function DayAtAGlance({ ctx }: { ctx: WidgetContext }) {
-  const date = nextWorkDay(ctx);
-  const jobs = useDayJobs(date);
-  const team = ctx.extras.team, vehicles = ctx.extras.vehicles;
-  const shell = (body: React.ReactNode) => (
-    <section className="kit-pad dash-hero relative flex min-w-0 flex-col overflow-hidden text-white"
-      style={{ background: "radial-gradient(120% 140% at 100% 0%, #17573B 0%, #0E3A27 42%, #0A2A1C 100%)" }}>
-      {body}
-    </section>
-  );
-  if (!date) return shell(<p className="m-0 text-sm text-white/80">No upcoming day has jobs yet.</p>);
-  if (jobs === undefined || team === undefined || vehicles === undefined) return shell(<div className="flex justify-center py-12"><Spin size="small" /></div>);
-  if (!jobs || !team || !vehicles) return shell(<p className="m-0 text-sm text-white/80">Some of this day&apos;s data could not be loaded. Reload the page to try again.</p>);
-  const d = dayjs(date);
-  const weekday = WEEK[(d.day() + 6) % 7];
-  const drivers = team.filter((m) => m.role_type === "driver" && m.status === "active");
-  const available = drivers.filter((m) => worksOn(m, weekday).works).length;
-  const counts = Array.from({ length: 24 }, () => 0);
-  jobs.forEach((j) => { const h = hourOf(j); if (h != null) counts[h] += 1; });
-  const timed = counts.reduce((a, b) => a + b, 0);
-  const peak = counts.indexOf(Math.max(...counts));
-  let rush = 0, rushSum = -1;
-  for (let h = 0; h <= 21; h++) { const s = counts[h] + counts[h + 1] + counts[h + 2]; if (s > rushSum) { rushSum = s; rush = h; } }
-  const seats = vehicles.reduce((s, v) => s + seatsOf(v).seats, 0);
-  const hh = (h: number) => `${String(h % 24).padStart(2, "0")}:00`;
-  const perDriver = available ? Math.round((jobs.length / available) * 10) / 10 : null;
-  const stats = [
-    { k: "Drivers available", v: `${available}`, n: `of ${drivers.length} active` },
-    { k: "Jobs per driver", v: perDriver == null ? "–" : `${perDriver}`, n: "if shared evenly" },
-    { k: "Busiest hour", v: hh(peak), n: `${counts[peak]} jobs start` },
-    { k: "Rush hours", v: `${hh(rush).slice(0, 2)}–${hh(rush + 3).slice(0, 2)}`, n: timed ? `${Math.round((rushSum / timed) * 100)}% of the day` : "" },
-    { k: "Fleet", v: `${seats}`, n: `seats in ${vehicles.length} vehicles` },
-  ];
-  return shell(
-    <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8FE3B6]">
-          <span className="inline-block h-1.5 w-1.5 bg-[#8FE3B6]" aria-hidden="true" />Next day with work · {d.format("dddd, MMM D")}
-        </div>
-        <div className="mt-3 flex items-baseline gap-3">
-          <span className="dash-num text-[56px] font-semibold leading-none">{jobs.length.toLocaleString()}</span>
-          <span className="text-lg text-white/75">jobs planned</span>
-        </div>
-        <p className="m-0 mt-2 max-w-[52ch] text-[14px] leading-relaxed text-white/70">
-          {perDriver != null ? <>{available} drivers can work that day, about <span className="font-medium text-white">{perDriver} jobs each</span>. </> : null}
-          {rushSum > 0 && timed > 0 && <>The {hh(rush)} to {hh(rush + 3)} window holds <span className="font-medium text-white">{rushSum} jobs, {Math.round((rushSum / timed) * 100)}% of the day</span>.</>}
-        </p>
-      </div>
-      <div className="flex min-w-0 flex-col justify-end">
-        <div className="mb-1 flex items-center justify-between text-[12px] text-white/60">
-          <span>Jobs starting each hour</span><span className="dash-num">peak {counts[peak]} at {hh(peak)}</span>
-        </div>
-        <HeroArea values={counts} labels={counts.map((_, h) => (h % 6 === 0 ? String(h).padStart(2, "0") : ""))} height={170} />
-      </div>
-      <div className="col-span-full grid grid-cols-2 gap-y-5 border-t border-white/12 pt-5 sm:grid-cols-5">
-          {stats.map((s, i) => (
-            <div key={s.k} className={`min-w-0 pr-4 ${i ? "sm:border-l sm:border-white/12 sm:pl-5" : ""}`}>
-              <div className="text-[11px] uppercase tracking-[0.08em] text-white/55">{s.k}</div>
-              <div className="dash-num mt-1.5 text-[28px] font-semibold leading-none">{s.v}</div>
-              <div className="mt-1.5 text-[12px] text-white/60">{s.n}</div>
-            </div>
-          ))}
-        </div>
-    </div>
-  );
-}
-
 export const ANALYTICS_WIDGETS: WidgetDefinition[] = [
   {
-    id: "day-at-a-glance", title: "Next day at a glance", size: "full", needs: ["team", "vehicles"],
-    about: { source: "The jobs of the next day with work, the team's working hours and the vehicles list.", how: "Jobs is the count for that day. Drivers available counts active drivers whose working hours include that weekday; jobs per driver divides one by the other. Seats follow the same rule as route planning.", note: "Available drivers are those who can work, not those already booked." },
-    description: "One dark summary card: tomorrow's jobs, available drivers, jobs per driver, the rush hours and fleet seats, with the day's demand curve.",
-    render: (ctx) => <DayAtAGlance ctx={ctx} />,
-  },
-  {
     id: "demand-by-hour", title: "Demand by hour", size: "full",
-    about: { source: "The jobs list for the next day that has work, the same jobs the Jobs tab shows.", how: "Each job is counted in the hour its time window starts, split by job type. The two largest types get their own colour; the rest are grouped as Other.", note: "Jobs without a start time are left out of the chart and counted underneath." },
-    description: "Jobs starting each hour on the next day with work, split by job type.",
+    about: { source: "The jobs list for the next day that has work, the same jobs the Jobs tab shows.", how: "Each job is counted in the hour its time window starts. The darkest column is the busiest hour.", note: "Jobs without a start time are counted under the chart, not in a column." },
+    description: "Jobs per hour on the next day with work, with the busiest hour picked out.",
     render: (ctx) => {
       const date = nextWorkDay(ctx);
       return (
-        <Card kicker={date ? dayjs(date).format("dddd, MMM D") : "Next day with jobs"} title="Demand by hour and job type" link={{ label: "Open jobs", onClick: ctx.go("/plan", "jobs") }}>
+        <Card kicker={date ? dayjs(date).format("dddd, MMM D") : "Next day with jobs"} title="Demand by hour" link={{ label: "Open jobs", onClick: ctx.go("/plan", "jobs") }}>
           <DayBody date={date}>{(jobs) => {
-            const types = new Map<string, number>();
-            jobs.forEach((j) => types.set(String(j.job_type || "other"), (types.get(String(j.job_type || "other")) || 0) + 1));
-            const top = [...types.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k);
-            const keys = [...top, ...(types.size > top.length ? ["__other"] : [])];
-            const grid = keys.map(() => Array.from({ length: 24 }, () => 0)); let untimed = 0;
-            jobs.forEach((j) => {
-              const h = hourOf(j); if (h == null) { untimed += 1; return; }
-              const k = top.includes(String(j.job_type || "other")) ? String(j.job_type || "other") : "__other";
-              grid[keys.indexOf(k)][h] += 1;
-            });
-            const hh = (h: number) => `${String(h % 24).padStart(2, "0")}:00`;
+            const counts = Array.from({ length: 24 }, () => 0); let untimed = 0;
+            jobs.forEach((j) => { const h = hourOf(j); if (h == null) untimed += 1; else counts[h] += 1; });
+            const peak = counts.indexOf(Math.max(...counts));
+            const first = counts.findIndex((c) => c > 0), last = 23 - [...counts].reverse().findIndex((c) => c > 0);
+            const busy = counts.slice(peak, peak + 1)[0];
+            // The three busiest hours in a row, a plain answer to "when do we need the most drivers?"
+            let bestStart = 0, bestSum = -1;
+            for (let h = 0; h <= 21; h++) { const s = counts[h] + counts[h + 1] + counts[h + 2]; if (s > bestSum) { bestSum = s; bestStart = h; } }
+            const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
+            const tiles = [
+              { k: "Busiest hour", v: hh(peak), n: `${busy} jobs start` },
+              { k: "Busiest 3 hours", v: `${hh(bestStart).slice(0, 2)}–${hh((bestStart + 3) % 24).slice(0, 2)}`, n: `${bestSum} jobs · ${Math.round((bestSum / jobs.length) * 100)}% of the day` },
+              { k: "Working span", v: first >= 0 ? `${last + 1 - first} hours` : "–", n: first >= 0 ? `${hh(first)} to ${last === 23 ? "midnight" : hh(last + 1)}` : "" },
+              { k: "Jobs", v: jobs.length.toLocaleString(), n: untimed ? `${untimed} without a start time` : "all with a start time" },
+            ];
             return (
               <>
-                <StackedColumns valueLabel="jobs"
-                  series={keys.map((k, i) => ({ label: k === "__other" ? "Other" : (JOB_TYPE_LABEL[k] ?? typeName(k)), color: k === "__other" ? OTHER : CATEGORY[i], values: grid[i] }))}
-                  labels={Array.from({ length: 24 }, (_, h) => (h % 3 === 0 ? String(h).padStart(2, "0") : ""))}
-                  titles={Array.from({ length: 24 }, (_, h) => `${hh(h)} to ${hh(h + 1)}`)} />
-                {untimed > 0 && <p className="m-0 mt-2 text-xs" style={{ color: ink.muted }}>{untimed} jobs have no start time and are not in the chart.</p>}
+                <div className="mb-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                  {tiles.map((t) => (
+                    <div key={t.k} className="bg-white px-3.5 py-3">
+                      <div className="text-[11px] font-medium uppercase tracking-[0.06em]" style={{ color: ink.muted }}>{t.k}</div>
+                      <div className="mt-1 text-[24px] font-semibold leading-tight tabular-nums" style={{ color: ink.text }}>{t.v}</div>
+                      <div className="text-xs" style={{ color: ink.subtle }}>{t.n}</div>
+                    </div>
+                  ))}
+                </div>
+                <PeakArea valueLabel="jobs" values={counts} band={bestSum > 0 ? [bestStart - 0.45, bestStart + 2.45] : undefined}
+                  labels={counts.map((_, h) => (h % 3 === 0 ? String(h).padStart(2, "0") : ""))}
+                  titles={counts.map((_, h) => `${hh(h)} to ${hh((h + 1) % 24)}`)} />
               </>
             );
           }}</DayBody>

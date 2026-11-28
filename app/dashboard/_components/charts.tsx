@@ -145,7 +145,7 @@ export function MixRing({ segments, totalLabel }: { segments: { label: string; v
         {segments.map((s, i) => {
           const pct = total ? Math.round((s.value / total) * 100) : 0;
           return (
-            <div key={s.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} className="px-3.5 py-2.5" data-tile=""
+            <div key={s.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} className="bg-white px-3.5 py-2.5"
               style={{ boxShadow: hover === i ? `inset 3px 0 0 ${s.color}` : "inset 3px 0 0 transparent" }}>
               <div className="flex items-baseline justify-between gap-3">
                 <span className="flex items-center gap-2 text-[13px]" style={{ color: ink.text }}>
@@ -229,7 +229,7 @@ export function Waffle({ groups, unit, caption }: { groups: { label: string; val
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {groups.map((g, i) => (
-          <div key={g.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} className="px-3 py-2" data-tile=""
+          <div key={g.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} className="bg-white px-3 py-2"
             style={{ boxShadow: hover === i ? `inset 0 -3px 0 ${g.color}` : undefined }}>
             <span className="flex items-center gap-2 text-xs" style={{ color: ink.subtle }}><span aria-hidden="true" className="inline-block h-2.5 w-2.5" style={{ background: g.color }} />{g.label}</span>
             <span className="mt-1 block text-[20px] font-semibold leading-tight tabular-nums" style={{ color: ink.text }}>{g.value.toLocaleString()}<span className="ml-1 text-xs font-normal" style={{ color: ink.muted }}>{unit}</span></span>
@@ -238,95 +238,6 @@ export function Waffle({ groups, unit, caption }: { groups: { label: string; val
         ))}
       </div>
       {(caption || per > 1) && <p className="m-0 mt-3 text-xs" style={{ color: ink.muted }}>{per > 1 ? `Each square is ${per} ${unit}. ` : `Each square is one ${unit.replace(/s$/, "")}. `}{caption}</p>}
-    </div>
-  );
-}
-
-/** Compact area for a dark hero card: white line, soft white fill, the peak dotted, a few hour labels. */
-export function HeroArea({ values, labels, height = 150 }: { values: number[]; labels: string[]; height?: number }) {
-  const [ref, width] = useWidth<HTMLDivElement>();
-  const gid = "ha" + useId().replace(/:/g, "");
-  const top = 18, bottom = 22, w = width, h = height - top - bottom;
-  const max = Math.max(1, ...values);
-  const x = (i: number) => (values.length === 1 ? w / 2 : (i / (values.length - 1)) * w);
-  const y = (v: number) => top + h - (v / max) * h;
-  const line = smooth(values.map((v, i) => [x(i), y(v)] as [number, number]));
-  const peak = values.indexOf(max);
-  return (
-    <div ref={ref} className="w-full" style={{ height }} aria-hidden="true">
-      {width > 0 && (
-        <svg width={width} height={height} className="block overflow-visible">
-          <defs>
-            <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="#8FE3B6" stopOpacity="0.45" />
-              <stop offset="100%" stopColor="#8FE3B6" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          {[0.5, 1].map((f) => <line key={f} x1="0" x2={w} y1={top + h - f * h} y2={top + h - f * h} stroke="#FFFFFF" strokeOpacity="0.08" />)}
-          <line x1="0" x2={w} y1={top + h} y2={top + h} stroke="#FFFFFF" strokeOpacity="0.18" />
-          <path d={`${line} L${x(values.length - 1)},${top + h} L0,${top + h} Z`} fill={`url(#${gid})`} />
-          <path d={line} fill="none" stroke="#B8F0D0" strokeWidth="2" />
-          <circle cx={x(peak)} cy={y(max)} r="4.5" fill="#0B2A1D" stroke="#B8F0D0" strokeWidth="2.5" />
-          {labels.map((l, i) => l && <text key={i} x={x(i)} y={height - 4} textAnchor="middle" fontSize="10.5" fill="#FFFFFF" fillOpacity="0.55">{l}</text>)}
-        </svg>
-      )}
-    </div>
-  );
-}
-
-/** Stacked columns over a day: each column split by series, a legend with totals, hover for the hour's breakdown. */
-export function StackedColumns({ series, labels, titles, valueLabel, height = 240 }: {
-  series: { label: string; color: string; values: number[] }[]; labels: string[]; titles: string[]; valueLabel: string; height?: number;
-}) {
-  const [hover, setHover] = useState<number | null>(null);
-  const n = labels.length;
-  const totals = Array.from({ length: n }, (_, i) => series.reduce((s, x) => s + (x.values[i] || 0), 0));
-  const { step, top } = niceTop(Math.max(...totals));
-  const plot = height - 26;
-  const guides = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
-  return (
-    <div>
-      <ul className="m-0 mb-4 flex list-none flex-wrap gap-x-6 gap-y-2 p-0">
-        {series.map((s) => (
-          <li key={s.label} className="flex items-center gap-2 text-[13px]" style={{ color: ink.text }}>
-            <span aria-hidden="true" className="inline-block h-2.5 w-2.5" style={{ background: s.color }} />{s.label}
-            <span className="tabular-nums" style={{ color: ink.muted }}>{s.values.reduce((a, b) => a + b, 0).toLocaleString()}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="relative" style={{ height }} onMouseLeave={() => setHover(null)}
-        role="img" aria-label={`${valueLabel} per hour by ${series.map((s) => s.label).join(" and ")}`}>
-        {guides.map((g) => (
-          <div key={g} aria-hidden="true" className="absolute inset-x-0 flex items-center gap-2" style={{ top: plot - (g / top) * plot, transform: "translateY(-50%)" }}>
-            <span className="w-7 text-right text-[11px] tabular-nums" style={{ color: ink.muted }}>{g}</span>
-            <span className="h-px flex-1" style={{ background: g === 0 ? ink.line : "#EDF0EE" }} />
-          </div>
-        ))}
-        <div className="absolute left-9 right-0 top-0 flex items-end gap-[3px]" style={{ height: plot }}>
-          {labels.map((l, i) => (
-            <div key={i} onMouseEnter={() => setHover(i)} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-end">
-              <div className="flex w-full max-w-[22px] flex-col-reverse gap-[2px]" style={{ height: (totals[i] / top) * plot, opacity: hover != null && hover !== i ? 0.45 : 1 }}>
-                {series.map((s) => s.values[i] > 0 && (
-                  <span key={s.label} style={{ flexGrow: s.values[i], flexBasis: 0, background: s.color, minHeight: 2 }} />
-                ))}
-              </div>
-              <span className="absolute -bottom-5 text-[11px]" style={{ color: ink.muted }}>{l}</span>
-              {hover === i && totals[i] > 0 && (
-                <span role="tooltip" className="pointer-events-none absolute z-10 w-max px-2.5 py-2 shadow-[0_4px_12px_rgba(9,30,66,0.25)]"
-                  style={{ background: ink.text, bottom: (totals[i] / top) * plot + 8, left: "50%", transform: `translateX(${i < 3 ? "-15%" : i > n - 4 ? "-85%" : "-50%"})` }}>
-                  <span className="block text-[11px] text-white/70">{titles[i]}</span>
-                  {series.map((s) => (
-                    <span key={s.label} className="flex items-center gap-2 text-[12.5px] tabular-nums text-white">
-                      <span className="inline-block h-2 w-2" style={{ background: s.color }} />{s.label}<span className="ml-auto pl-3 font-medium">{s.values[i]}</span>
-                    </span>
-                  ))}
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="h-5" />
     </div>
   );
 }

@@ -89,9 +89,7 @@ export default function DashboardView() {
         // New widgets reach people who already arranged their dashboard: added once at the end, never again after removal
         const seen = new Set<string>(JSON.parse(window.localStorage.getItem(SEEN_KEY) || "[]"));
         const fresh = INTRODUCED_WIDGETS.filter((id) => !seen.has(id) && !saved.some((item) => item.id === id));
-        const toItem = (id: string) => ({ id, size: WIDGETS.find((w) => w.id === id)?.size ?? "half" as const });
-        // The summary card belongs at the top; other new widgets go at the end
-        const next = [...fresh.filter((id) => id === "day-at-a-glance").map(toItem), ...saved, ...fresh.filter((id) => id !== "day-at-a-glance").map(toItem)];
+        const next = [...saved, ...fresh.map((id) => ({ id, size: WIDGETS.find((w) => w.id === id)?.size ?? "half" as const }))];
         setLayout(next);
         if (fresh.length) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       }
@@ -167,7 +165,7 @@ export default function DashboardView() {
   const tool = "inline-flex h-7 w-7 cursor-pointer items-center justify-center border-0 bg-transparent text-[#44546F] hover:bg-[#DCDFE4] hover:text-[#172B4D] disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2A8361]";
 
   return (
-    <div className="lang kit-fluid kit-gap-lg dash-premium relative mx-auto flex min-h-full w-full min-w-0 max-w-[1840px] flex-col pb-8">
+    <div className="lang kit-fluid kit-gap-lg relative mx-auto flex min-h-full w-full min-w-0 max-w-[1840px] flex-col pb-8">
       {isLoading && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-white/60">
           <Spin size="large" />

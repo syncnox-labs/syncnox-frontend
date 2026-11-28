@@ -496,12 +496,12 @@ export const WIDGETS: WidgetDefinition[] = [
 ];
 
 export const DEFAULT_LAYOUT: LayoutItem[] = [
-  { id: "day-at-a-glance", size: "full" }, { id: "headline", size: "full" },
-  { id: "demand-by-hour", size: "full" }, { id: "route-trend", size: "full" }, { id: "job-mix", size: "half" }, { id: "driver-availability", size: "half" },
+  { id: "headline", size: "full" }, { id: "route-trend", size: "full" },
+  { id: "demand-by-hour", size: "full" }, { id: "job-mix", size: "half" }, { id: "driver-availability", size: "half" },
   { id: "jobs-overview", size: "half" }, { id: "upcoming", size: "half" },
   { id: "fleet-capacity", size: "half" }, { id: "top-drivers", size: "half" },
   { id: "recent-routes", size: "full" }, { id: "optimization-impact", size: "half" },
 ];
 
 /** Widgets added after people may have saved their own arrangement; each is offered once, at the end. */
-export const INTRODUCED_WIDGETS = ["day-at-a-glance", "demand-by-hour", "job-mix", "driver-availability", "fleet-capacity"];
+export const INTRODUCED_WIDGETS = ["demand-by-hour", "job-mix", "driver-availability", "fleet-capacity"];
