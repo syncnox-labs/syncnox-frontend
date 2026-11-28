@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { InputNumber, Input, Select } from "antd";
 import { Plus, X, Users, Package, Gauge } from "lucide-react";
 import LocationTypeIcon from "@/components/LocationTypeIcon";
@@ -64,7 +65,11 @@ function Row({ title, hint, children, badge, icon }: { title: string; hint?: str
   );
 }
 
-export default function VehicleLoadEditor({ value = [], onChange, vehicleType, vehicleName }: {
+type Carries = "people" | "goods" | "both";
+const GOODS_TYPES = ["truck", "small_truck"];
+
+export default function VehicleLoadEditor({ value = [], onChange, vehicleType, vehicleName, part = "capacity" }: {
+  part?: "capacity" | "limits";
   value?: LoadConstraint[];
   onChange?: (next: LoadConstraint[]) => void;
   vehicleType?: VehicleType | null;
@@ -92,8 +97,32 @@ export default function VehicleLoadEditor({ value = [], onChange, vehicleType, v
   const known = (c: LoadConstraint) => isSeatRow(c) || isWheelchairRow(c) || ["weight", "volume", "pallets", "quantity", "distance", "duration"].includes(c.constraint_type);
   const others = rows.map((c, i) => ({ c, i })).filter(({ c }) => !known(c));
 
+  // Ask what it carries first, so a bus never shows pallets and a truck never shows seats.
+  const hasPeople = Boolean(seats || wheel);
+  const hasGoods = GOODS.some((g) => goodsRow(g.kind));
+  const inferred: Carries = hasPeople && hasGoods ? "both" : hasGoods ? "goods" : hasPeople ? "people" : GOODS_TYPES.includes(typeKey) ? "goods" : "people";
+  const [chosen, setChosen] = useState<Carries | null>(null);
+  const carries = chosen ?? inferred;
+  const showPeople = carries !== "goods";
+  const showGoods = carries !== "people";
+  const hidden = (!showPeople && hasPeople) || (!showGoods && hasGoods);
+
   return (
     <div className="flex flex-col gap-6">
+      {part === "capacity" && (
+        <div role="radiogroup" aria-label="What this vehicle carries" className="flex flex-wrap items-center gap-3">
+          <span className="text-[13px] font-medium" style={{ color: C.ink }}>It carries</span>
+          <span className="inline-flex border" style={{ borderColor: C.line }}>
+            {([["people", "People"], ["goods", "Goods"], ["both", "Both"]] as [Carries, string][]).map(([k, l]) => (
+              <button key={k} type="button" role="radio" aria-checked={carries === k} onClick={() => setChosen(k)}
+                className="cursor-pointer border-0 px-3 py-1.5 text-[13px] font-medium" style={{ background: carries === k ? C.ink : "#fff", color: carries === k ? "#fff" : C.text }}>{l}</button>
+            ))}
+          </span>
+          {hidden && <span className="text-xs" style={{ color: C.amber }}>Some saved limits are hidden. Choose Both to see them.</span>}
+        </div>
+      )}
+
+      {part === "capacity" && showPeople && (<>
       {/* 1. Passengers */}
       <section aria-label="Passengers">
         <h4 className="m-0 mb-1 flex items-center gap-2 text-[13px] font-semibold" style={{ color: C.ink }}><Users size={16} aria-hidden="true" />Passengers</h4>
@@ -118,9 +147,12 @@ export default function VehicleLoadEditor({ value = [], onChange, vehicleType, v
         </div>
       </section>
 
+      </>)}
+
+      {part === "capacity" && showGoods && (<>
       {/* 2. Goods */}
       <section aria-label="Goods">
-        <h4 className="m-0 mb-1 flex items-center gap-2 text-[13px] font-semibold" style={{ color: C.ink }}><Package size={16} aria-hidden="true" />Goods <span className="text-xs font-normal" style={{ color: C.muted }}>Only if this vehicle carries cargo. Leave empty for no limit.</span></h4>
+        <h4 className="m-0 mb-1 flex items-center gap-2 text-[13px] font-semibold" style={{ color: C.ink }}><Package size={16} aria-hidden="true" />Goods <span className="text-xs font-normal" style={{ color: C.muted }}>Leave empty for no limit.</span></h4>
         <div className="border-t" style={{ borderColor: C.rule }}>
           {GOODS.map((g) => {
             const r = goodsRow(g.kind);
@@ -139,9 +171,12 @@ export default function VehicleLoadEditor({ value = [], onChange, vehicleType, v
         </div>
       </section>
 
+      </>)}
+
+      {part === "limits" && (<>
       {/* 3. Daily limits and anything else */}
       <section aria-label="Daily limits">
-        <h4 className="m-0 mb-1 flex items-center gap-2 text-[13px] font-semibold" style={{ color: C.ink }}><Gauge size={16} aria-hidden="true" />Daily limits <span className="text-xs font-normal" style={{ color: C.muted }}>Optional. For leased or electric vehicles with a range.</span></h4>
+        <h4 className="m-0 mb-1 flex items-center gap-2 text-[13px] font-semibold" style={{ color: C.ink }}><Gauge size={16} aria-hidden="true" />Per day <span className="text-xs font-normal" style={{ color: C.muted }}>For leased or electric vehicles with a range.</span></h4>
         <div className="border-t" style={{ borderColor: C.rule }}>
           {LIMITS.map((g) => {
             const r = limitRow(g.kind);
@@ -176,6 +211,7 @@ export default function VehicleLoadEditor({ value = [], onChange, vehicleType, v
           <Plus size={14} aria-hidden="true" />Add another limit
         </button>
       </section>
+      </>)}
     </div>
   );
 }

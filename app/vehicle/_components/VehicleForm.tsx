@@ -43,7 +43,8 @@ const VEHICLE_TYPES: { value: VehicleType; label: string }[] = [
   { value: "mountain_bike", label: "Mountain Bike" },
 ];
 
-type SectionKey = "basic" | "skillsAndConstraints";
+// One question per tab: what it is, what it carries, who drives it, how far it can go.
+type SectionKey = "basic" | "capacity" | "driver" | "limits";
 
 const VehicleForm = ({
   initialData = null,
@@ -214,8 +215,10 @@ const VehicleForm = ({
   };
 
   const menuItems = [
-    { key: "basic", label: "Basic Information" },
-    { key: "skillsAndConstraints", label: "Capacity and drivers" },
+    { key: "basic", label: "Basic information" },
+    { key: "capacity", label: "Capacity" },
+    { key: "driver", label: "Driver" },
+    { key: "limits", label: "Limits" },
   ];
 
   return (
@@ -307,10 +310,19 @@ const VehicleForm = ({
                   </Form.Item>
                 </div>
               </FormSection>
+              <DynamicCustomFieldsForm
+                customFields={customFieldDefs}
+                values={customFieldValues}
+                onChange={(updated) => {
+                  customFieldValuesRef.current = updated;
+                  setCustomFieldValues(updated);
+                  triggerAutoSave();
+                }}
+              />
             </div>
 
-            {/* Section 2: Skills & Constraints */}
-            <div style={{ display: activeSection === "skillsAndConstraints" ? "block" : "none" }}>
+            {/* Driver: who may drive it */}
+            <div style={{ display: activeSection === "driver" ? "block" : "none" }}>
               {/* Required skills and how they are matched */}
               <FormSection icon={ShieldCheck} title="Who can drive it" description="Optional. The licence or training a driver needs for this vehicle.">
                 <Form.Item label="Driver needs" name="required_skills" extra="Pick a skill your drivers have, or type a new one and press Enter. For example: Class 4 licence, Wheelchair lift.">
@@ -342,22 +354,17 @@ const VehicleForm = ({
                 )}
               </FormSection>
 
-              {/* What it carries: passengers, goods, daily limits */}
-              <FormSection icon={Package} title="What it carries" description="The most this vehicle can take at once. Only fill in what matters for your work.">
+            </div>
+
+            {/* Capacity and Limits share the one load_constraints list, so one field serves both tabs */}
+            <div style={{ display: activeSection === "capacity" || activeSection === "limits" ? "block" : "none" }}>
+              <FormSection icon={Package}
+                title={activeSection === "limits" ? "Limits" : "Capacity"}
+                description={activeSection === "limits" ? "How far or how long this vehicle can work in a day. Leave empty for no limit." : "The most this vehicle can take at once."}>
                 <Form.Item name="load_constraints" noStyle>
-                  <VehicleLoadEditor vehicleType={watchedType} vehicleName={watchedName} />
+                  <VehicleLoadEditor part={activeSection === "limits" ? "limits" : "capacity"} vehicleType={watchedType} vehicleName={watchedName} />
                 </Form.Item>
               </FormSection>
-
-              <DynamicCustomFieldsForm
-                customFields={customFieldDefs}
-                values={customFieldValues}
-                onChange={(updated) => {
-                  customFieldValuesRef.current = updated;
-                  setCustomFieldValues(updated);
-                  triggerAutoSave();
-                }}
-              />
             </div>
           </Form>
         </Flex>
