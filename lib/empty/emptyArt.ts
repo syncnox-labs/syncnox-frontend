@@ -18,7 +18,7 @@ const ICON: Record<EmptyKind, string> = {
 };
 
 export function emptyArt(kind: EmptyKind = "generic", size = 32): string {
-  return `<svg width="${size}" height="${size}" viewBox="0 0 256 256" fill="#A3ADA7" aria-hidden="true">${ICON[kind] ?? ICON.generic}</svg>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 256 256" fill="#C5CDC8" aria-hidden="true">${ICON[kind] ?? ICON.generic}</svg>`;
 }
 
 /** Guess the icon from a message, so existing callers get a fitting one without changes. */
