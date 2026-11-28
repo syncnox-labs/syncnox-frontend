@@ -27,7 +27,6 @@ import {
   TeamOutlined,
   ExportOutlined,
   ShareAltOutlined,
-  MessageOutlined,
   EditOutlined,
   LoadingOutlined,
   ReloadOutlined,
@@ -2137,14 +2136,9 @@ const OptimizationView = ({
       icon: isSharing ? <LoadingOutlined /> : <ShareAltOutlined />,
       label: isSharing ? "Sharing…" : shareButtonLabel,
       disabled: isSharing || isOptimizing || isMovingTrip || route.status === "processing" || route.status === "queued",
-      onClick: () => handleShareToApp(),
+      // Same Share dialog as the header button: choose drivers, then the optional WhatsApp step.
+      onClick: () => setShareDialogOpen(true),
     },
-    ...(isWorkerShuttle && messagingEnabled ? [{
-      key: "whatsapp",
-      icon: <MessageOutlined />,
-      label: "Send WhatsApp",
-      onClick: () => setMessageSelection({ planId: route.id }),
-    }] : []),
     { type: "divider" },
     ...routeMenuItems,
   ];
