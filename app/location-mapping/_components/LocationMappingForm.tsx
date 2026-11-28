@@ -176,6 +176,7 @@ const LocationMappingForm = ({
     }
   };
 
+  const watchedType = Form.useWatch("type", form) as string | undefined;
   const existingMarkers = useMemo(() => {
     return existingLocations
       .map((m) => {
@@ -186,8 +187,9 @@ const LocationMappingForm = ({
           position: coords,
           title: m.name,
           description: m.address || m.name,
-          isDepot: true,
-          color: "#003220",
+          // Additional locations draw as their type's icon, never as a depot
+          isAdditionalLocation: true,
+          locationType: m.type || m.location_type || "metro_station",
           draggable: false,
         };
       })
@@ -201,8 +203,8 @@ const LocationMappingForm = ({
           position: mapLocation,
           title: initialData?.name || "Location",
           description: initialData?.address || initialData?.name || "Location",
-          isDepot: true,
-          color: "#003220",
+          isAdditionalLocation: true,
+          locationType: watchedType || initialData?.type || initialData?.location_type || "metro_station",
           draggable: true,
         },
       ]
@@ -300,6 +302,7 @@ const LocationMappingForm = ({
           {/* An explicit height: the map draws at 100% of this box, and a box sized only by min-height gives it 0 px. */}
           <GoogleMaps
             markers={allMarkers}
+            selectedMarkerId={currentMarker[0]?.id}
             center={mapCenter}
             zoom={mapLocation ? 15 : 11}
             onMarkerDragEnd={(_markerId, newPosition) => {

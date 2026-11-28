@@ -1,5 +1,7 @@
 import { JobStatus } from "@/types/job.type";
 import { STATUS_COLORS } from "./jobs.utils";
+import { LOCATION_ICON_SVG } from "@/lib/locationTypes/locationIconData";
+import { iconForType } from "@/lib/locationTypes/locationTypeIcons";
 
 /**
  * Creates a custom map marker icon as an SVG data URL
@@ -48,19 +50,11 @@ export const getLocationTypeColor = (type?: string): string => {
  * - Stop: a pin in the trip's colour with the stop number. A small arrow in the same colour says
  *   pickup (up) or drop-off (down), matching the timeline. No extra colours.
  * - Depot: a dark square with a house (start) or flag (end), centred on the place.
- * - Additional location: a small square tile in the type's colour, centred and drawn under stops.
+ * - Additional location: a white square tile with the type's icon in dark ink, centred and drawn under stops.
  *   It is reference, not work, so it is smaller and quieter than a stop.
  * Status: assigned stops are outlined, completed are filled, failed are filled red.
  * An edited stop carries the same dark pencil disc the timeline uses.
  */
-const ICON_PATHS: Record<string, string> = {
-  metro_station: `<rect x="4" y="3" width="16" height="14" rx="2"/><path d="M4 10h16M12 3v7M8 21l2-4m6 4l-2-4"/>`,
-  warehouse: `<path d="M3 21h18M3 10l9-7 9 7v11H3zM9 21v-8h6v8"/>`,
-  customer_site: `<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18M6 12h12M6 8h12M6 16h12"/>`,
-  end_customer: `<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>`,
-  pickup: `<path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>`,
-  other: `<circle cx="12" cy="10" r="3"/><path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"/>`,
-};
 
 const toIcon = (svg: string, width: number, height: number, anchorX: number, anchorY: number): google.maps.Icon => ({
   url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
@@ -99,12 +93,15 @@ export const createCustomMarkerIcon = (
   }
 
   if (isAdditionalLocation) {
-    const key = (locationType || "metro_station").toLowerCase().replace(/\s+/g, "_");
-    const color = colorOverride || getLocationTypeColor(locationType);
-    const size = 22 * scale;
-    const svg = `<svg width="${size}" height="${size}" viewBox="0 0 22 22" xmlns="http://www.w3.org/2000/svg"><defs>${SHADOW}</defs>
-      <rect x="1.5" y="1.5" width="19" height="19" rx="2" fill="${color}" stroke="#ffffff" stroke-width="1.5" filter="url(#s)"/>
-      <g transform="translate(5,5) scale(0.5)" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none">${ICON_PATHS[key] || ICON_PATHS.other}</g></svg>`;
+    // A white tile with the type's icon in dark ink. No type colours: colour on the map belongs to routes,
+    // so the icon alone says what the place is. Selected: dark tile, white icon.
+    const glyph = LOCATION_ICON_SVG[iconForType(locationType)].bold;
+    const size = 24 * scale;
+    const tile = isSelected ? "#12211A" : "#ffffff";
+    const ink = isSelected ? "#ffffff" : "#12211A";
+    const svg = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><defs>${SHADOW}</defs>
+      <rect x="1.75" y="1.75" width="20.5" height="20.5" rx="2" fill="${tile}" stroke="#12211A" stroke-opacity="${isSelected ? 1 : 0.55}" stroke-width="1.25" filter="url(#s)"/>
+      <g transform="translate(5,5) scale(0.0546875)" fill="${ink}">${glyph}</g></svg>`;
     return toIcon(svg, size, size, size / 2, size / 2);
   }
 

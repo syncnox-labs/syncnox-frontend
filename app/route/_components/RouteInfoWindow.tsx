@@ -19,7 +19,7 @@ import type { MarkerData } from "@/components/GoogleMaps";
 
 import { MapPin, X, Flag, Warehouse, UserRound, Truck, Timer, Package } from "lucide-react";
 import { LOCATION_TYPE_OPTIONS } from "@/apis/location-mapping.api";
-import { getLocationTypeColor } from "@/utils/customMapMarker";
+import LocationTypeIcon from "@/components/LocationTypeIcon";
 import { stopKindOf, stopStatusConfirm } from "./stopStatusConfirm";
 
 const { Text } = Typography;
@@ -130,7 +130,7 @@ const RouteInfoWindow: React.FC<RouteInfoWindowProps> = ({
       .toLowerCase().replace(/\s+/g, "_");
     const matched = LOCATION_TYPE_OPTIONS.find(opt => opt.value === rawType || opt.label.toLowerCase() === rawType);
     const typeLabel = matched ? matched.label : rawType.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase());
-    const tint = getLocationTypeColor(rawType);
+    const tint = "#12211A";
     const address = description || [marker.jobData?.address, marker.jobData?.city].filter(Boolean).join(", ") || "";
     const aliases = (marker.jobData?.aliases as string[] | undefined) ?? [];
     const coords = `${marker.position.lat.toFixed(5)}, ${marker.position.lng.toFixed(5)}`;
@@ -145,7 +145,7 @@ const RouteInfoWindow: React.FC<RouteInfoWindowProps> = ({
     return (
       <div className="lang w-[248px] font-sans text-[#12211A]">
         <div className="flex items-center gap-2">
-          <MapPin size={18} color={tint} aria-hidden="true" className="shrink-0" />
+          <LocationTypeIcon type={rawType} label={typeLabel} size={18} weight="bold" className="shrink-0" />
           <span className="min-w-0 flex-1 truncate text-[15px] font-medium" title={name}>{name}</span>
           {onClose && (
             <button type="button" onClick={onClose} aria-label="Close"

@@ -19,6 +19,7 @@ import {
 } from "@/apis/location-mapping.api";
 import DepotForm from "@/app/depot/_components/DepotForm";
 import OpeningHoursSection from "@/components/OpeningHours/OpeningHoursSection";
+import LocationTypeIcon from "@/components/LocationTypeIcon";
 import DepotCard from "@/app/depot/_components/DepotCard";
 import CreateDepotModal from "@/app/depot/_components/CreateDepotModal";
 import LocationMappingCard from "@/app/location-mapping/_components/LocationMappingCard";
@@ -589,7 +590,7 @@ export default function LocationsView({ defaultTab = "depots" }: LocationsViewPr
               <>
                 <div className="flex items-center gap-3 px-5 py-3 border-b border-gray-200 shrink-0 bg-white">
                   <div className="w-10 h-10 bg-[#F1F2F4] flex items-center justify-center text-[#4A5750] shrink-0">
-                    <MapPin size={20} />
+                    <LocationTypeIcon icon="home" size={22} />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
@@ -654,6 +655,7 @@ export default function LocationsView({ defaultTab = "depots" }: LocationsViewPr
                           : "bg-gray-100 text-gray-700 border-gray-200 hover:bg-gray-200"
                       }`}
                     >
+                      {type !== "all" && <LocationTypeIcon type={type} label={label} size={15} />}
                       <span>{label}</span>
                       <span
                         className={`text-[10px] px-1.5 py-0.2 rounded font-medium ${
@@ -737,7 +739,7 @@ export default function LocationsView({ defaultTab = "depots" }: LocationsViewPr
                 <>
                   <div className="flex items-center gap-3 py-3 px-5 border-b border-[#D5DCD8] shrink-0 bg-white">
                     <div className="w-10 h-10 bg-[#F1F2F4] flex items-center justify-center text-[#4A5750] shrink-0">
-                      <MapPin size={20} />
+                      <LocationTypeIcon type={selectedMapping.type || selectedMapping.location_type || "metro_station"} size={22} />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
@@ -752,8 +754,8 @@ export default function LocationsView({ defaultTab = "depots" }: LocationsViewPr
                           );
                           const label = matched ? matched.label : String(raw).replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
                           return label ? (
-                            <span className="px-2 py-0.5 text-[10px] font-medium bg-blue-100 text-blue-800 rounded">
-                              {label}
+                            <span className="inline-flex h-5 items-center gap-1 border border-[#B3B9C4] bg-[#F1F2F4] px-1.5 text-xs font-medium text-[#12211A]">
+                              <LocationTypeIcon type={String(raw)} label={label} size={13} />{label}
                             </span>
                           ) : null;
                         })()}

@@ -29,7 +29,7 @@ interface LocationMappingStore {
   fetchLocationMappings: () => Promise<void>;
   initializeLocationMappings: () => Promise<void>;
   fetchLocationTypes: () => Promise<void>;
-  createCustomLocationTypeAction: (name: string) => Promise<LocationTypeOption | null>;
+  createCustomLocationTypeAction: (name: string, icon?: string) => Promise<LocationTypeOption | null>;
   createLocationMapping: (payload: LocationMappingCreate) => Promise<boolean>;
   updateLocationMapping: (id: number, payload: LocationMappingUpdate) => Promise<boolean>;
   batchCreateLocationMappingsAction: (payloads: LocationMappingCreate[]) => Promise<number>;
@@ -81,9 +81,11 @@ export const useLocationMappingStore = create(
         }
       },
 
-      createCustomLocationTypeAction: async (name: string) => {
+      createCustomLocationTypeAction: async (name: string, icon?: string) => {
         try {
-          const newType = await createCustomLocationType(name);
+          const created = await createCustomLocationType(name, icon);
+          // Keep the chosen icon even while the backend does not echo it back yet
+          const newType = created ? { ...created, icon: created.icon ?? icon ?? null } : created;
           if (newType) {
             set((state) => {
               const existingIdx = state.locationTypes.findIndex(

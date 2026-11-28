@@ -89,6 +89,7 @@ import { useVehicleStore } from "@/store/vehicle.store";
 import { useDepotStore } from "@/store/depots.store";
 import { useLocationMappingStore } from "@/store/location-mapping.store";
 import { LOCATION_TYPE_OPTIONS } from "@/apis/location-mapping.api";
+import LocationTypeIcon from "@/components/LocationTypeIcon";
 import { LOCATION_TYPE_COLORS, getLocationTypeColor } from "@/utils/customMapMarker";
 import RouteInfoWindow from "./RouteInfoWindow";
 import { findRoundTripPartner, isRoundTripBooking } from "./tripRemoval.utils";
@@ -2276,7 +2277,7 @@ const OptimizationView = ({
                                 className="flex h-10 cursor-pointer select-none items-center gap-2 pl-2.5 pr-1 hover:bg-[#F3F6F4] sm:h-7">
                                 <Checkbox checked={checked} onClick={(event) => event.stopPropagation()} onChange={() => handleToggleType(type.value)}
                                   aria-label={`Show ${type.label}`} className="!m-0 shrink-0" />
-                                <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0" style={{ backgroundColor: type.color, opacity: checked ? 1 : 0.35 }} />
+                                <LocationTypeIcon type={type.value} label={type.label} size={15} className={`shrink-0 ${checked ? "text-[#12211A]" : "text-[#9AA39E]"}`} />
                                 <span className={`min-w-0 flex-1 truncate text-[12px] ${checked ? "text-[#12211A]" : "text-[#626E67]"}`} title={type.label}>{type.label}</span>
                                 {type.count > 0 && <span className="tabular-nums text-[12px] text-[#626E67]">{type.count}</span>}
                               </div>
