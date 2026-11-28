@@ -18,6 +18,7 @@ import {
   Building as PBuilding,
   BuildingOffice as PBuildingOffice,
   CalendarBlank as PCalendarBlank,
+  Moon as PMoon,
   CalendarCheck as PCalendarCheck,
   CalendarX as PCalendarX,
   Car as PCar,
@@ -127,6 +128,7 @@ export const BriefcaseBusiness = light(PBriefcase);
 export const Building = light(PBuilding);
 export const Building2 = light(PBuildingOffice);
 export const Calendar = light(PCalendarBlank);
+export const Moon = light(PMoon);
 export const CalendarCheck = light(PCalendarCheck);
 export const CalendarX = light(PCalendarX);
 export const Car = light(PCar);

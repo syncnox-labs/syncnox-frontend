@@ -25,7 +25,8 @@ import AddressAutocomplete, {
 import { CustomFieldDefinition, getCustomFields } from "@/apis/custom-fields.api";
 import { DynamicCustomFieldsForm } from "@/components/DynamicCustomFieldsForm";
 import FormSection from "@/components/Settings/FormSection";
-import { BriefcaseBusiness, Clock, Gauge, Hash, Mail, MapPinned, Phone, ShieldCheck, UserRound } from "lucide-react";
+import { AlertTriangle, BriefcaseBusiness, Clock, Gauge, Hash, Mail, MapPinned, Moon, Phone, ShieldCheck, UserRound } from "lucide-react";
+import dayjs, { Dayjs } from "dayjs";
 import { SteeringWheel } from "@phosphor-icons/react/ssr";
 
 // Roles as choice buttons, each with a symbol people already associate with it
@@ -45,6 +46,18 @@ const DAYS = [
   { key: "saturday", label: "Saturday" },
   { key: "sunday", label: "Sunday" },
 ];
+
+type DayShift = { enabled?: boolean; start_time?: Dayjs | null; end_time?: Dayjs | null };
+const minutesOf = (time?: Dayjs | null) => (time && dayjs.isDayjs(time) && time.isValid() ? time.hour() * 60 + time.minute() : null);
+
+/** A shift whose end is not after its start runs into the next day; the optimizer already reads it that way. */
+function shiftKind(shift: DayShift): "day" | "overnight" | "full" | null {
+  const start = minutesOf(shift.start_time);
+  const end = minutesOf(shift.end_time);
+  if (start == null || end == null) return null;
+  if (end === start) return "full";
+  return end < start ? "overnight" : "day";
+}
 
 interface BasicInformationProps {
   form: FormInstance;
@@ -216,13 +229,25 @@ const BasicInformation = ({
       {/* Driver-specific fields - only show for drivers */}
       {isDriver && (
         <>
-          <FormSection icon={Clock} title="Working hours" description="The days and hours this driver can be given work.">
+          <FormSection icon={Clock} title="Working hours" description="The days and hours this driver can be given work. An end time earlier than the start runs overnight into the next day, for example 22:00 to 06:00.">
             <div className="border border-[#D5DCD8]">
               {DAYS.map((day) => (
                 <Form.Item noStyle key={day.key} shouldUpdate>
                   {() => {
-                    const schedule = form.getFieldValue(["day_schedules", day.key]) || {};
+                    const schedule: DayShift = form.getFieldValue(["day_schedules", day.key]) || {};
                     const isEnabled = schedule.enabled !== false;
+                    const kind = isEnabled ? shiftKind(schedule) : null;
+                    const dayIndex = DAYS.findIndex((d) => d.key === day.key);
+                    const nextDay = DAYS[(dayIndex + 1) % DAYS.length];
+                    const next: DayShift = form.getFieldValue(["day_schedules", nextDay.key]) || {};
+                    const endMinutes = minutesOf(schedule.end_time);
+                    const nextStart = minutesOf(next.start_time);
+                    // An overnight shift still running when the next day's shift begins
+                    const overlapsNext = (kind === "overnight" || kind === "full") && next.enabled !== false
+                      && endMinutes != null && nextStart != null && nextStart < endMinutes;
+                    const setAllDay = () => form.setFieldValue(["day_schedules", day.key], {
+                      ...schedule, start_time: dayjs("00:00", "HH:mm"), end_time: dayjs("23:59", "HH:mm"),
+                    });
 
                     return (
                       <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 border-b border-[#E3E8E5] px-3 py-1.5 last:border-b-0">
@@ -267,6 +292,30 @@ const BasicInformation = ({
                           </div>
                         ) : (
                           <span className="text-xs text-[#626E67]">Not working</span>
+                        )}
+                        {isEnabled && kind === "overnight" && (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-[#0B5D3B]">
+                            <Moon size={14} aria-hidden="true" />
+                            Overnight, ends {nextDay.label.slice(0, 3)} {schedule.end_time?.format("HH:mm")}
+                          </span>
+                        )}
+                        {isEnabled && kind === "full" && (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-[#0B5D3B]">
+                            <Moon size={14} aria-hidden="true" />
+                            24 hours, ends {nextDay.label.slice(0, 3)} {schedule.end_time?.format("HH:mm")}
+                          </span>
+                        )}
+                        {isEnabled && kind !== "full" && !(minutesOf(schedule.start_time) === 0 && endMinutes === 23 * 60 + 59) && (
+                          <button type="button" onClick={setAllDay} title={`Set ${day.label} to 00:00 to 23:59`}
+                            className="cursor-pointer border-0 bg-transparent p-0 text-xs text-[#626E67] underline-offset-2 hover:text-[#0B5D3B] hover:underline">
+                            All day
+                          </button>
+                        )}
+                        {overlapsNext && (
+                          <span role="alert" className="flex w-full items-center gap-1 text-xs text-[#8A5A00]">
+                            <AlertTriangle size={14} aria-hidden="true" />
+                            Runs into {nextDay.label}, which starts at {next.start_time?.format("HH:mm")}. Move one of them so the shifts don&apos;t overlap.
+                          </span>
                         )}
                       </div>
                     );
