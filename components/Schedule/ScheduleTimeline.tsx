@@ -66,10 +66,11 @@ export default function ScheduleTimeline({
       <div ref={scrollRef} className="custom-scrollbar h-full overflow-auto">
         {/* Fixed header + scrollable body */}
         <div className="min-w-max">
-          <TimelineHeader 
-            dayStartHour={dayStartHour} 
-            dayEndHour={dayEndHour} 
+          <TimelineHeader
+            dayStartHour={dayStartHour}
+            dayEndHour={dayEndHour}
             intervalMinutes={intervalMinutes}
+            day={day}
           />
 
           {/* Resource rows */}

@@ -44,7 +44,7 @@ export default function ResourceRow({
         {intervals.map((val, i) => (
           <div
             key={i}
-            className="flex-1 min-w-[60px] border-r border-[#f4f4f4]"
+            className={`flex-1 min-w-[60px] border-r border-[#f4f4f4] ${val > 0 && (dayStartHour * 60 + val) % 1440 === 0 ? "border-l-2 border-l-[#0B5D3B]/40" : ""}`}
           />
         ))}
 

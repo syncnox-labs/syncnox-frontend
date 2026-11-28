@@ -1,15 +1,20 @@
 "use client";
 
+import dayjs from "dayjs";
+
 interface TimelineHeaderProps {
   dayStartHour?: number;
   dayEndHour?: number;
   intervalMinutes?: number;
+  /** The first day on screen (YYYY-MM-DD); each later midnight is labelled with its date. */
+  day?: string;
 }
 
 export default function TimelineHeader({
   dayStartHour = 0,
   dayEndHour = 24,
   intervalMinutes = 30,
+  day,
 }: TimelineHeaderProps) {
   const intervals = [];
   const totalMinutes = (dayEndHour - dayStartHour) * 60;
@@ -32,10 +37,16 @@ export default function TimelineHeader({
         {intervals.map((interval, i) => (
           <div
             key={i}
-            className="flex flex-1 min-w-[60px] items-center px-1.5 text-left text-xs tabular-nums text-[#626F86]"
+            className={`flex flex-1 min-w-[60px] items-center px-1.5 text-left text-xs tabular-nums text-[#626F86] ${interval.hour > 0 && interval.hour % 24 === 0 && interval.minute === 0 ? "border-l-2 border-[#0B5D3B]" : ""}`}
           >
-            {(interval.hour % 24).toString().padStart(2, "0")}:{interval.minute.toString().padStart(2, "0")}
-            {interval.hour >= 24 && interval.minute === 0 && <span className="ml-1 text-[11px] font-semibold text-[#0B5D3B]" title="Next day">+1</span>}
+            {(interval.hour > 0 || day) && interval.hour % 24 === 0 && interval.minute === 0 ? (
+              <span className="flex flex-col whitespace-nowrap leading-[1.15]">
+                <span className="text-[11px] font-semibold text-[#0B5D3B]">{day ? dayjs(day).add(interval.hour / 24, "day").format("ddd D") : "+1 day"}</span>
+                <span>00:00</span>
+              </span>
+            ) : (
+              <>{(interval.hour % 24).toString().padStart(2, "0")}:{interval.minute.toString().padStart(2, "0")}</>
+            )}
           </div>
         ))}
       </div>
