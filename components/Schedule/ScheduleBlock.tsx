@@ -19,6 +19,8 @@ interface ScheduleBlockProps {
   dayStartHour?: number;
   dayEndHour?: number;
   timezone?: string;
+  /** The day on screen (YYYY-MM-DD). Positions are measured from its midnight, so a trip after midnight lands after 24:00, not at the start of the day. */
+  day?: string;
 }
 
 export default function ScheduleBlock({
@@ -26,6 +28,7 @@ export default function ScheduleBlock({
   dayStartHour = 0,
   dayEndHour = 24,
   timezone: tz,
+  day,
 }: ScheduleBlockProps) {
   // Use provided timezone or auto-detect from browser
   const effectiveTimezone =
@@ -36,8 +39,9 @@ export default function ScheduleBlock({
   const endDayjs = dayjs(block.end_time).tz(effectiveTimezone);
 
   // Calculate hours with fractional minutes in the specified timezone
-  const startHour = startDayjs.hour() + startDayjs.minute() / 60;
-  const endHour = endDayjs.hour() + endDayjs.minute() / 60;
+  const dayStart = day ? dayjs.tz(day, effectiveTimezone).startOf("day") : null;
+  const startHour = dayStart ? startDayjs.diff(dayStart, "minute") / 60 : startDayjs.hour() + startDayjs.minute() / 60;
+  const endHour = dayStart ? endDayjs.diff(dayStart, "minute") / 60 : endDayjs.hour() + endDayjs.minute() / 60;
 
   const totalHours = dayEndHour - dayStartHour;
   const leftPercent = ((startHour - dayStartHour) / totalHours) * 100;
@@ -52,8 +56,9 @@ export default function ScheduleBlock({
 
   const backgroundColor = getBlockColor(block);
 
+  // Name the day when a time falls on another day than the one on screen.
   const formatTime = (date: dayjs.Dayjs) => {
-    return date.format("h:mm A");
+    return dayStart && !date.isSame(dayStart, "day") ? date.format("ddd, MMM D, h:mm A") : date.format("h:mm A");
   };
 
   const tooltipContent = (

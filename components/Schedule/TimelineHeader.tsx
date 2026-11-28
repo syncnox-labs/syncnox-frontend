@@ -34,7 +34,8 @@ export default function TimelineHeader({
             key={i}
             className="flex flex-1 min-w-[60px] items-center px-1.5 text-left text-xs tabular-nums text-[#626F86]"
           >
-            {interval.hour.toString().padStart(2, "0")}:{interval.minute.toString().padStart(2, "0")}
+            {(interval.hour % 24).toString().padStart(2, "0")}:{interval.minute.toString().padStart(2, "0")}
+            {interval.hour >= 24 && interval.minute === 0 && <span className="ml-1 text-[11px] font-semibold text-[#0B5D3B]" title="Next day">+1</span>}
           </div>
         ))}
       </div>

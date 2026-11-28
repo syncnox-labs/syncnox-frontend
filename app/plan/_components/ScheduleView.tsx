@@ -58,6 +58,12 @@ export default function ScheduleView() {
   const planDays = [...new Set(plans.map((plan) => String(plan.scheduled_date ?? "").slice(0, 10)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d !== dayKey))].sort();
   const nearestPlanDay = planDays.find((d) => d > dayKey) ?? planDays.at(-1);
 
+  // Trips that run past midnight stay on this day's plan, so the axis grows past 24:00 instead of cutting them off.
+  const dayEndHour = Math.min(48, Math.max(24, ...resources.flatMap((resource) => (resource.blocks ?? []).map((block) => {
+    const end = dayjs(block.end_time);
+    return end.isValid() ? Math.ceil(end.diff(selectedDate.startOf("day"), "minute") / 60) : 24;
+  }))));
+
   const goToPreviousDay = () => {
     setSelectedDate((prev) => prev.subtract(1, "day"));
   };
@@ -138,7 +144,8 @@ export default function ScheduleView() {
         <ScheduleTimeline
           resources={resources}
           dayStartHour={0}
-          dayEndHour={24}
+          dayEndHour={dayEndHour}
+          day={dayKey}
           loading={loading}
           intervalMinutes={intervalMinutes}
         />

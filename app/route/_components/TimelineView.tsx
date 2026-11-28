@@ -1730,7 +1730,9 @@ const TimelineView: React.FC<TimelineViewProps> = ({
       disabled: !routes[routeIndex]?.team_member_id, onClick: () => onMessageDriver(routeIndex) }] : []),
     ...((onShareDriver || onMessageDriver) ? [{ type: "divider" as const, key: "group-share" }] : []),
     ...(onMergeRoutes ? [{ key: "merge-waiting", icon: <ClockCircleOutlined />, label: "Merge routes with waiting…", onClick: () => onMergeRoutes(routeIndex) }] : []),
-    ...(onEditWaiting ? routes.flatMap((route, index) => route.team_member_id !== routes[routeIndex]?.team_member_id ? []
+    ...(onEditWaiting ? routes.flatMap((route, index) => route.team_member_id !== routes[routeIndex]?.team_member_id
+      // Trips shown from another plan cannot be merged here; offering them only led to an error.
+      || (route.source_optimization_id != null && String(route.source_optimization_id) !== String(planId)) ? []
       : (route.stops || []).flatMap((stop: any, stopIndex: number) => stop.stop_type === "depot_end" && route.stops[stopIndex + 1]?.stop_type === "depot_start" ? [{
         key: `merge-trips-${index}-${stopIndex}`, icon: <ClockCircleOutlined />,
         label: `Merge trips at ${dayjs(route.stops[stopIndex + 1].arrival_time).format("h:mm A")}…`,

@@ -5,6 +5,12 @@ import TimelineHeader from "./TimelineHeader";
 import ResourceRow from "./ResourceRow";
 import { Empty } from "antd";
 import { useEffect, useRef } from "react";
+import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc";
+import timezonePlugin from "dayjs/plugin/timezone";
+
+dayjs.extend(utc);
+dayjs.extend(timezonePlugin);
 
 interface ScheduleTimelineProps {
   resources: ResourceSchedule[];
@@ -13,6 +19,8 @@ interface ScheduleTimelineProps {
   timezone?: string;
   loading?: boolean;
   intervalMinutes?: number;
+  /** The day on screen (YYYY-MM-DD). */
+  day?: string;
 }
 
 export default function ScheduleTimeline({
@@ -22,6 +30,7 @@ export default function ScheduleTimeline({
   timezone,
   loading = false,
   intervalMinutes = 30,
+  day,
 }: ScheduleTimelineProps) {
   const effectiveTimezone =
     timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -31,16 +40,17 @@ export default function ScheduleTimeline({
   useEffect(() => {
     const container = scrollRef.current;
     if (!container || resources.length === 0) return;
-    const starts = resources.flatMap((resource) => resource.blocks.map((block) => new Date(block.start_time)))
-      .filter((date) => Number.isFinite(date.getTime()))
-      .map((date) => date.getHours() + date.getMinutes() / 60);
+    const dayStart = day ? dayjs.tz(day, effectiveTimezone).startOf("day") : null;
+    const starts = resources.flatMap((resource) => resource.blocks.map((block) => dayjs(block.start_time).tz(effectiveTimezone)))
+      .filter((date) => date.isValid())
+      .map((date) => dayStart ? date.diff(dayStart, "minute") / 60 : date.hour() + date.minute() / 60);
     if (starts.length === 0) return;
     const nameColumn = container.querySelector<HTMLElement>("[data-resource-name]")?.offsetWidth ?? 180;
     const timelineWidth = container.scrollWidth - nameColumn;
     const hours = dayEndHour - dayStartHour;
     const first = Math.max(0, Math.min(...starts) - dayStartHour - 0.5);
     container.scrollLeft = Math.max(0, (first / hours) * timelineWidth);
-  }, [resources, dayStartHour, dayEndHour, intervalMinutes]);
+  }, [resources, dayStartHour, dayEndHour, intervalMinutes, day, effectiveTimezone]);
 
   if (!loading && resources.length === 0) {
     return (
@@ -72,6 +82,7 @@ export default function ScheduleTimeline({
                 dayEndHour={dayEndHour}
                 timezone={effectiveTimezone}
                 intervalMinutes={intervalMinutes}
+                day={day}
               />
             ))}
           </div>

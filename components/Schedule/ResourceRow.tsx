@@ -9,6 +9,7 @@ interface ResourceRowProps {
   dayEndHour?: number;
   timezone?: string;
   intervalMinutes?: number;
+  day?: string;
 }
 
 export default function ResourceRow({
@@ -17,6 +18,7 @@ export default function ResourceRow({
   dayEndHour = 24,
   timezone,
   intervalMinutes = 30,
+  day,
 }: ResourceRowProps) {
   const intervals = [];
   const totalMinutes = (dayEndHour - dayStartHour) * 60;
@@ -54,6 +56,7 @@ export default function ResourceRow({
             dayStartHour={dayStartHour}
             dayEndHour={dayEndHour}
             timezone={timezone}
+            day={day}
           />
         ))}
       </div>
