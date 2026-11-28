@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import { Spin } from "antd";
-import { Card, Columns, Donut, Empty, ShareBar, ink } from "@/components/ui/kit";
+import { Card, Empty, ink } from "@/components/ui/kit";
+import { LabeledBars, MixRing, PeakArea, Waffle } from "./charts";
 import { fetchJobs } from "@/apis/jobs.api";
 import { TYPE_DEFAULT_SEATS } from "@/app/vehicle/_components/VehicleLoadEditor";
 import type { Job } from "@/types/job.type";
@@ -115,16 +116,26 @@ export const ANALYTICS_WIDGETS: WidgetDefinition[] = [
             let bestStart = 0, bestSum = -1;
             for (let h = 0; h <= 21; h++) { const s = counts[h] + counts[h + 1] + counts[h + 2]; if (s > bestSum) { bestSum = s; bestStart = h; } }
             const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
+            const tiles = [
+              { k: "Busiest hour", v: hh(peak), n: `${busy} jobs start` },
+              { k: "Busiest 3 hours", v: `${hh(bestStart).slice(0, 2)}–${hh((bestStart + 3) % 24).slice(0, 2)}`, n: `${bestSum} jobs · ${Math.round((bestSum / jobs.length) * 100)}% of the day` },
+              { k: "Working span", v: first >= 0 ? `${last + 1 - first} hours` : "–", n: first >= 0 ? `${hh(first)} to ${last === 23 ? "midnight" : hh(last + 1)}` : "" },
+              { k: "Jobs", v: jobs.length.toLocaleString(), n: untimed ? `${untimed} without a start time` : "all with a start time" },
+            ];
             return (
               <>
-                <Columns valueLabel="jobs" highlight={peak} height={190}
-                  headline={`${busy}`} caption={`jobs start at ${hh(peak)}, the busiest hour · ${jobs.length.toLocaleString()} jobs in all`}
-                  data={counts.map((value, h) => ({ label: h % 3 === 0 ? String(h).padStart(2, "0") : "", title: `${hh(h)} to ${hh((h + 1) % 24)}`, value }))} />
-                <p className="m-0 mt-3 text-sm" style={{ color: ink.subtle }}>
-                  {bestSum > 0 && <>The busiest three hours are <span style={{ color: ink.text }} className="font-medium">{hh(bestStart)} to {hh((bestStart + 3) % 24)}</span>, with {bestSum.toLocaleString()} jobs ({Math.round((bestSum / jobs.length) * 100)}% of the day). </>}
-                  {first >= 0 && <>Work runs from {hh(first)} to {last === 23 ? "midnight" : hh(last + 1)}.</>}
-                  {untimed > 0 && <> {untimed.toLocaleString()} jobs have no start time.</>}
-                </p>
+                <div className="mb-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                  {tiles.map((t) => (
+                    <div key={t.k} className="bg-white px-3.5 py-3">
+                      <div className="text-[11px] font-medium uppercase tracking-[0.06em]" style={{ color: ink.muted }}>{t.k}</div>
+                      <div className="mt-1 text-[24px] font-semibold leading-tight tabular-nums" style={{ color: ink.text }}>{t.v}</div>
+                      <div className="text-xs" style={{ color: ink.subtle }}>{t.n}</div>
+                    </div>
+                  ))}
+                </div>
+                <PeakArea valueLabel="jobs" values={counts} band={bestSum > 0 ? [bestStart - 0.45, bestStart + 2.45] : undefined}
+                  labels={counts.map((_, h) => (h % 3 === 0 ? String(h).padStart(2, "0") : ""))}
+                  titles={counts.map((_, h) => `${hh(h)} to ${hh((h + 1) % 24)}`)} />
               </>
             );
           }}</DayBody>
@@ -147,7 +158,7 @@ export const ANALYTICS_WIDGETS: WidgetDefinition[] = [
             const top = sorted.slice(0, 4), rest = sorted.slice(4).reduce((s, [, n]) => s + n, 0);
             const segments = top.map(([k, n], i) => ({ label: JOB_TYPE_LABEL[k] ?? typeName(k), value: n, color: CATEGORY[i] }));
             if (rest) segments.push({ label: "Other", value: rest, color: OTHER });
-            return <Donut totalLabel="Jobs" segments={segments} />;
+            return <MixRing totalLabel="jobs" segments={segments} />;
           }}</DayBody>
         </Card>
       );
@@ -174,7 +185,11 @@ export const ANALYTICS_WIDGETS: WidgetDefinition[] = [
             const low = data.reduce((m, d, i) => (d.value < data[m].value ? i : m), 0);
             return (
               <>
-                <Columns valueLabel="drivers" highlight={today} headline={`${data[today].value}`} caption={`of ${drivers.length} drivers can work today`} data={data} />
+                <div className="mb-3 flex items-baseline gap-2">
+                  <span className="text-[30px] font-semibold leading-none tabular-nums" style={{ color: ink.text }}>{data[today].value}</span>
+                  <span className="text-sm" style={{ color: ink.subtle }}>of {drivers.length} drivers can work today</span>
+                </div>
+                <LabeledBars valueLabel="drivers" mark={today} markLabel="Today" data={data.map((d, i) => ({ ...d, muted: i >= 5 }))} />
                 {data[low].value < drivers.length && <p className="m-0 mt-3 text-sm" style={{ color: ink.subtle }}>Fewest on {data[low].title}: <span className="font-medium" style={{ color: ink.text }}>{data[low].value}</span> drivers.</p>}
               </>
             );
@@ -202,11 +217,11 @@ export const ANALYTICS_WIDGETS: WidgetDefinition[] = [
             return (
               <>
                 <div className="mb-4 flex items-baseline gap-2">
-                  <span className="kit-num tabular-nums" style={{ color: ink.text }}>{total.toLocaleString()}</span>
+                  <span className="text-[30px] font-semibold leading-none tabular-nums" style={{ color: ink.text }}>{total.toLocaleString()}</span>
                   <span className="text-sm" style={{ color: ink.subtle }}>seats in {vehicles.length} vehicles · {Math.round(total / vehicles.length)} on average</span>
                 </div>
-                <ShareBar segments={segments} />
-                {guessed > 0 && <p className="m-0 mt-3 text-sm" style={{ color: "#7A5200" }}>{guessed} {guessed === 1 ? "vehicle has" : "vehicles have"} no seat count, so the type default is used.</p>}
+                <Waffle unit="seats" groups={segments.map((g) => ({ label: g.label.split(" · ")[0], value: g.value, color: g.color, note: `${g.label.split(" · ")[1]} vehicles` }))}
+                  caption={guessed > 0 ? `${guessed} ${guessed === 1 ? "vehicle has" : "vehicles have"} no seat count, so the type default is used.` : undefined} />
               </>
             );
           })()}
