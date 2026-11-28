@@ -17,9 +17,16 @@ export const getDraftHours = (key: string) => draft.get(key) ?? null;
 export const setDraftHours = (key: string, value: OpeningHours | null) => { draft.set(key, value); listeners.forEach((fn) => fn()); };
 export const useDraftHours = (key: string) => useSyncExternalStore(subscribe, () => getDraftHours(key), () => null);
 
+const noop = () => () => {};
+const previewsOn = () => process.env.NEXT_PUBLIC_SHOW_PREVIEWS === "1" || ["localhost", "127.0.0.1"].includes(window.location.hostname);
+
 export default function OpeningHoursSection({ kind, id, name }: { kind: "depot" | "location"; id: string | number; name: string }) {
   const key = `${kind}:${id}`;
   const value = useDraftHours(key);
+  // Preview only until the backend stores hours: shown on localhost, or anywhere with NEXT_PUBLIC_SHOW_PREVIEWS=1,
+  // so customers never see a section that does not save.
+  const enabled = useSyncExternalStore(noop, previewsOn, () => false);
+  if (!enabled) return null;
   return (
     <section aria-labelledby={`hours-${key}`} className="mt-6 border-t pt-5" style={{ borderColor: "#D5DCD8" }}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2">

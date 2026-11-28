@@ -66,7 +66,7 @@ const VehicleForm = ({
   const { teams } = useTeamStore();
   // Skills drivers already have, offered as choices so names match exactly
   const knownSkills = Array.from(new Set((teams ?? []).flatMap((t) => t.skills ?? []).map((x) => String(x).trim()).filter(Boolean))).sort();
-  const drivers = (teams ?? []).filter((t) => String((t as { role_type?: string }).role_type ?? "driver") === "driver");
+  const drivers = (teams ?? []).filter((t) => String(t.role_type ?? "driver") === "driver" && String(t.status ?? "active") === "active");
   const need = watchedSkills.map((x) => String(x).toLowerCase().trim()).filter(Boolean);
   const qualified = need.length === 0 ? drivers : drivers.filter((d) => {
     const has = new Set((d.skills ?? []).map((x) => String(x).toLowerCase().trim()));

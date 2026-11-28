@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Typography, Button, Spin, message, Flex, DatePicker, Select } from "antd";
 import { LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { ScheduleTimeline } from "@/components/Schedule";
@@ -71,18 +71,23 @@ export default function ScheduleView() {
     try { localStorage.setItem(SPAN_KEY, String(value)); } catch { /* not remembered, still works */ }
   };
 
+  // Only the latest request may fill the screen, so a slow answer for an earlier date never overwrites a newer one.
+  const latest = useRef(0);
   const loadSchedule = useCallback(async (date: Dayjs, days: number) => {
+    const ticket = ++latest.current;
     setLoading(true);
     try {
       const dates = Array.from({ length: days }, (_, offset) => date.add(offset, "day").format("YYYY-MM-DD"));
       const responses = await Promise.all(dates.map((day) => fetchDriverSchedule(day)));
+      if (ticket !== latest.current) return;
       setResources(mergeDays(responses.map((response) => response.resources ?? [])));
     } catch (error) {
+      if (ticket !== latest.current) return;
       console.error("Failed to fetch schedule:", error);
       message.error("Failed to load schedule data");
       setResources([]);
     } finally {
-      setLoading(false);
+      if (ticket === latest.current) setLoading(false);
     }
   }, []);
 

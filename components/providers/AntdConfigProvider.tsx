@@ -37,7 +37,7 @@ export default function AntdConfigProvider({
       renderEmpty={(name) => (
         <div className="flex flex-col items-center gap-1.5 py-4 text-center">
           <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: emptyArt(name === "Select" || name === "Cascader" || name === "TreeSelect" ? "search" : "generic", name === "Select" || name === "Cascader" || name === "TreeSelect" ? 28 : 40) }} />
-          <span className="text-[13px] text-[#6B7075]">{name === "Select" || name === "Cascader" || name === "TreeSelect" ? "No matches" : "Nothing here yet"}</span>
+          <span className="text-[13px] text-[#6B7075]">{name === "Select" || name === "Cascader" || name === "TreeSelect" ? "No options" : "Nothing here yet"}</span>
         </div>
       )}
       form={{

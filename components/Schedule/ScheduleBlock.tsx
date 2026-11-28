@@ -48,7 +48,8 @@ export default function ScheduleBlock({
   const widthPercent = ((endHour - startHour) / totalHours) * 100;
 
   const clampedLeft = Math.max(0, leftPercent);
-  const clampedWidth = Math.min(100 - clampedLeft, widthPercent);
+  // A block that began before the first hour on screen is cut at the left edge, so it still ends at its real end.
+  const clampedWidth = Math.min(100 - clampedLeft, widthPercent - (clampedLeft - leftPercent));
 
   if (clampedWidth <= 0 || clampedLeft >= 100) {
     return null;

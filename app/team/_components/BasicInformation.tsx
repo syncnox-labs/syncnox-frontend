@@ -245,9 +245,11 @@ const BasicInformation = ({
                     // An overnight shift still running when the next day's shift begins
                     const overlapsNext = (kind === "overnight" || kind === "full") && next.enabled !== false
                       && endMinutes != null && nextStart != null && nextStart < endMinutes;
-                    const setAllDay = () => form.setFieldValue(["day_schedules", day.key], {
-                      ...schedule, start_time: dayjs("00:00", "HH:mm"), end_time: dayjs("23:59", "HH:mm"),
-                    });
+                    // Setting a value in code does not count as an edit, so save it the same way "Copy Mon to All Days" does
+                    const setAllDay = () => {
+                      form.setFieldValue(["day_schedules", day.key], { ...schedule, start_time: dayjs("00:00", "HH:mm"), end_time: dayjs("23:59", "HH:mm") });
+                      form.submit();
+                    };
 
                     return (
                       <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 border-b border-[#E3E8E5] px-3 py-1.5 last:border-b-0">

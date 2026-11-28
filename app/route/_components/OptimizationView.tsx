@@ -3178,7 +3178,7 @@ const OptimizationView = ({
           planShared={Boolean(sharingState?.last_shared_at || route.last_shared_at)}
           removing={isRemovingJob} onBothChange={setRemoveBothLegs}
           onCancel={() => { setRemoveJobTarget(null); setRemoveBothLegs(false); }}
-          onConfirm={() => { void handleRoundTripRemoval(removeBothLegs && legs.length > 1).then(() => setRemoveBothLegs(false)); }} />;
+          onConfirm={() => { void handleRoundTripRemoval(removeBothLegs && legs.length > 1); }} />;
       })()}
 
       {(() => {
