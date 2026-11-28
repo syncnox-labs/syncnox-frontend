@@ -1066,3 +1066,22 @@ body {
 /* reload 1795635187 */
 /* reload 1795636778 */
 /* reload 1795637534 */
+
+/* Syncnox loader (components/ui/Loader.tsx) */
+.snx-loader { display: inline-flex; line-height: 0; }
+.snx-loader svg { overflow: visible; }
+.snx-loader-run { animation: snx-loop 1.15s linear infinite; }
+.snx-loader-stop { transform-origin: 12px 12px; animation: snx-breathe 1.15s ease-in-out infinite; }
+.snx-loader-ellipsis::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: snx-dots 1.4s steps(4, end) infinite; }
+@keyframes snx-loop { to { stroke-dashoffset: -100; } }
+@keyframes snx-breathe { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.7); } }
+@keyframes snx-dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75%, 100% { content: "..."; } }
+/* antd Spin uses our loader everywhere; keep its box square and drop antd's own dot animation */
+.ant-spin .ant-spin-dot.snx-loader { width: 1em; height: 1em; animation: none; transform: none; }
+.ant-spin-sm .ant-spin-dot.snx-loader { font-size: 16px; }
+.ant-spin .ant-spin-dot.snx-loader { font-size: 24px; }
+.ant-spin-lg .ant-spin-dot.snx-loader { font-size: 36px; }
+@media (prefers-reduced-motion: reduce) {
+  .snx-loader-run, .snx-loader-stop, .snx-loader-ellipsis::after { animation: none; }
+  .snx-loader-ellipsis::after { content: "..."; }
+}

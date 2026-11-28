@@ -1,11 +1,12 @@
 "use client";
+import { AreaLoader } from "@/components/ui/Loader";
 import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
 import { Suspense, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { Drawer, Spin } from "antd";
+import { Drawer } from "antd";
 import { Menu, X } from "lucide-react";
 import { useIndexStore } from "@/store/index.store";
 import { useTeamStore } from "@/store/team.store";
@@ -94,11 +95,8 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
   // Show loading spinner while session is loading or while initial onboarding status API call is in-flight
   if (sessionStatus === "loading" || (session?.user && !hasFetchedStatus)) {
     return (
-      <div className="flex h-dvh w-full flex-col items-center justify-center bg-gray-50">
-        <Spin size="large" />
-        <span className="mt-3 text-xs font-semibold text-gray-500 tracking-wider uppercase">
-          Loading...
-        </span>
+      <div className="flex h-dvh w-full items-center justify-center bg-[#F7F8F7]">
+        <AreaLoader text="Opening Syncnox" size={40} />
       </div>
     );
   }

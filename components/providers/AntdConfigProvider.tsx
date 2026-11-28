@@ -2,6 +2,7 @@
 
 import { App, ConfigProvider, TimePicker, DatePicker } from "antd";
 import theme from "@/config/theme.config";
+import { RouteLoader } from "@/components/ui/Loader";
 
 // Global override: make all TimePicker and DatePicker instances auto-save on time click without requiring OK button
 if (typeof window !== "undefined") {
@@ -29,6 +30,8 @@ export default function AntdConfigProvider({
   return (
     <ConfigProvider
       theme={theme}
+      // One loader everywhere: every antd <Spin> draws the Syncnox loop
+      spin={{ indicator: <RouteLoader /> }}
       form={{
         requiredMark: (label, { required }) => (
           <>

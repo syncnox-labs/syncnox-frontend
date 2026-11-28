@@ -1,9 +1,9 @@
 "use client";
+import { AreaLoader } from "@/components/ui/Loader";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useMemo } from "react";
 import { AgGridReact } from "ag-grid-react";
 import { ColDef, themeQuartz } from "ag-grid-community";
-import { Spin } from "antd";
 
 /**
  * Props interface for the BaseTable component
@@ -205,8 +205,7 @@ export default function BaseTable<TData = any>({
         className={`flex flex-col justify-center items-center ${containerClassName}`}
         style={{ minHeight: `${minHeight}px`, ...containerStyle }}
       >
-        <Spin size="large" />
-        <div className="mt-4 text-primary">Loading...</div>
+        <AreaLoader text="Loading" />
       </div>
     );
   }
