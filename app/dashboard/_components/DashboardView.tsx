@@ -16,13 +16,14 @@ import { fetchTeams } from "@/apis/team.api";
 import { fetchVehicles } from "@/apis/vehicle.api";
 import { AllRoutes } from "@/types/routes.type";
 import { AboutContext, ActionButton, PageHeader, ink } from "@/components/ui/kit";
-import { DEFAULT_LAYOUT, WIDGETS, type LayoutItem, type Need, type WidgetContext } from "./widgets";
+import { DEFAULT_LAYOUT, INTRODUCED_WIDGETS, WIDGETS, type LayoutItem, type Need, type WidgetContext } from "./widgets";
 
 const { Text } = Typography;
 
 // The arrangement is kept in this browser. Keeping it per account needs a small back-end addition.
 const STORAGE_KEY = "syncnox.dashboard.layout.v1";
 const PERIOD_KEY = "syncnox.dashboard.period.v2";
+const SEEN_KEY = "syncnox.dashboard.seen-widgets";
 const PRESETS = [7, 14, 30];
 const MAX_DAYS = 92; // one comparison needs twice the range; three months keeps the chart readable
 // What is remembered: a preset ("the last 14 days", which moves with today) or two fixed dates
@@ -82,7 +83,18 @@ export default function DashboardView() {
 
   // Read the saved arrangement after the first paint, so the server and the browser render the same first page
   useEffect(() => {
-    try { const saved = known(JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "null")); if (saved) setLayout(saved); } catch { /* keep the default */ }
+    try {
+      const saved = known(JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "null"));
+      if (saved) {
+        // New widgets reach people who already arranged their dashboard: added once at the end, never again after removal
+        const seen = new Set<string>(JSON.parse(window.localStorage.getItem(SEEN_KEY) || "[]"));
+        const fresh = INTRODUCED_WIDGETS.filter((id) => !seen.has(id) && !saved.some((item) => item.id === id));
+        const next = [...saved, ...fresh.map((id) => ({ id, size: WIDGETS.find((w) => w.id === id)?.size ?? "half" as const }))];
+        setLayout(next);
+        if (fresh.length) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      }
+      window.localStorage.setItem(SEEN_KEY, JSON.stringify(INTRODUCED_WIDGETS));
+    } catch { /* keep the default */ }
     try {
       const saved = JSON.parse(window.localStorage.getItem(PERIOD_KEY) || "null");
       if (saved && PRESETS.includes(saved.days)) setSavedPeriod({ days: saved.days });

@@ -11,6 +11,7 @@ import type { Team } from "@/types/team.type";
 import type { Vehicle } from "@/types/vehicle.type";
 import type { DashboardData, RecentRoute } from "@/types/dashboard.type";
 import type { AllRoutes } from "@/types/routes.type";
+import { ANALYTICS_WIDGETS } from "./analyticsWidgets";
 
 /** The back end sends "None" when a route has no plan behind it; such a row has nothing to open. */
 const hasRouteId = (key?: string | number | null) => key !== undefined && key !== null && !["", "none", "null", "undefined"].includes(String(key).toLowerCase());
@@ -491,9 +492,16 @@ export const WIDGETS: WidgetDefinition[] = [
       </Card>
     ),
   },
+  ...ANALYTICS_WIDGETS,
 ];
 
 export const DEFAULT_LAYOUT: LayoutItem[] = [
-  { id: "headline", size: "full" }, { id: "route-trend", size: "full" }, { id: "jobs-overview", size: "half" }, { id: "upcoming", size: "half" },
-  { id: "recent-routes", size: "full" }, { id: "top-drivers", size: "half" }, { id: "optimization-impact", size: "half" },
+  { id: "headline", size: "full" }, { id: "route-trend", size: "full" },
+  { id: "demand-by-hour", size: "full" }, { id: "job-mix", size: "half" }, { id: "driver-availability", size: "half" },
+  { id: "jobs-overview", size: "half" }, { id: "upcoming", size: "half" },
+  { id: "fleet-capacity", size: "half" }, { id: "top-drivers", size: "half" },
+  { id: "recent-routes", size: "full" }, { id: "optimization-impact", size: "half" },
 ];
+
+/** Widgets added after people may have saved their own arrangement; each is offered once, at the end. */
+export const INTRODUCED_WIDGETS = ["demand-by-hour", "job-mix", "driver-availability", "fleet-capacity"];
