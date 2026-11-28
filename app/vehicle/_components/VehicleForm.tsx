@@ -4,32 +4,24 @@ import {
   Form,
   Input,
   Select,
-  InputNumber,
   Button,
-  Row,
-  Col,
   message,
   Flex,
-  Typography,
-  Divider,
   Radio,
   Menu,
 } from "antd";
-import {
-  PlusCircleOutlined,
-  DeleteOutlined,
-  PlusOutlined,
-} from "@ant-design/icons";
-import { Vehicle, VehicleType, ConstraintType, LoadConstraint } from "@/types/vehicle.type";
+import { PlusCircleOutlined } from "@ant-design/icons";
+import { Vehicle, VehicleType, LoadConstraint } from "@/types/vehicle.type";
 import { useVehicleStore } from "@/store/vehicle.store";
 import { isTextInput } from "@/utils/form.utils";
 import { CustomFieldDefinition, getCustomFields } from "@/apis/custom-fields.api";
 import { DynamicCustomFieldsForm } from "@/components/DynamicCustomFieldsForm";
 import { AutoSaveSource, useQueuedAutoSave } from "@/hooks/useQueuedAutoSave";
 import FormSection from "@/components/Settings/FormSection";
+import VehicleLoadEditor from "./VehicleLoadEditor";
+import { useTeamStore } from "@/store/team.store";
 import { Package, ShieldCheck, Tag, Truck as TruckIcon } from "lucide-react";
 
-const { Text } = Typography;
 
 interface VehicleFormProps {
   initialData?: Vehicle | null;
@@ -51,58 +43,6 @@ const VEHICLE_TYPES: { value: VehicleType; label: string }[] = [
   { value: "mountain_bike", label: "Mountain Bike" },
 ];
 
-// Maps each constraint type to its available units
-const CONSTRAINT_UNITS: Record<ConstraintType, { value: string; label: string }[]> = {
-  capacity: [
-    { value: "seats", label: "seats" },
-    { value: "passengers", label: "passengers" },
-  ],
-  weight: [
-    { value: "kg", label: "kg" },
-    { value: "lb", label: "lb" },
-    { value: "t", label: "t (tonne)" },
-  ],
-  volume: [
-    { value: "m3", label: "m³" },
-    { value: "L", label: "L" },
-    { value: "ft3", label: "ft³" },
-  ],
-  quantity: [
-    { value: "units", label: "units" },
-    { value: "boxes", label: "boxes" },
-    { value: "items", label: "items" },
-  ],
-  pallets: [
-    { value: "pallets", label: "pallets" },
-  ],
-  distance: [
-    { value: "km", label: "km" },
-    { value: "mi", label: "mi" },
-  ],
-  duration: [
-    { value: "min", label: "min" },
-    { value: "hr", label: "hr" },
-  ],
-  custom: [],
-};
-
-const CONSTRAINT_TYPES: { value: ConstraintType; label: string }[] = [
-  { value: "capacity", label: "Capacity" },
-  { value: "weight", label: "Weight" },
-  { value: "volume", label: "Volume" },
-  { value: "quantity", label: "Quantity" },
-  { value: "pallets", label: "Pallets" },
-  { value: "distance", label: "Distance" },
-  { value: "duration", label: "Duration" },
-  { value: "custom", label: "Custom" },
-];
-
-// Get default unit for a given constraint type
-function getDefaultUnit(type: ConstraintType): string {
-  const units = CONSTRAINT_UNITS[type];
-  return units?.[0]?.value ?? "units";
-}
-
 type SectionKey = "basic" | "skillsAndConstraints";
 
 const VehicleForm = ({
@@ -118,6 +58,19 @@ const VehicleForm = ({
     useVehicleStore();
 
   const [activeSection, setActiveSection] = useState<SectionKey>("basic");
+  const watchedType = Form.useWatch("type", form) as VehicleType | undefined;
+  const watchedName = Form.useWatch("name", form) as string | undefined;
+  const watchedSkills = (Form.useWatch("required_skills", form) as string[] | undefined) ?? [];
+  const watchedRelation = (Form.useWatch("relation", form) as "and" | "or" | undefined) ?? "and";
+  const { teams } = useTeamStore();
+  // Skills drivers already have, offered as choices so names match exactly
+  const knownSkills = Array.from(new Set((teams ?? []).flatMap((t) => t.skills ?? []).map((x) => String(x).trim()).filter(Boolean))).sort();
+  const drivers = (teams ?? []).filter((t) => String((t as { role_type?: string }).role_type ?? "driver") === "driver");
+  const need = watchedSkills.map((x) => String(x).toLowerCase().trim()).filter(Boolean);
+  const qualified = need.length === 0 ? drivers : drivers.filter((d) => {
+    const has = new Set((d.skills ?? []).map((x) => String(x).toLowerCase().trim()));
+    return watchedRelation === "or" ? need.some((n) => has.has(n)) : need.every((n) => has.has(n));
+  });
   const [customFieldDefs, setCustomFieldDefs] = useState<CustomFieldDefinition[]>([]);
   const [customFieldValues, setCustomFieldValues] = useState<Record<string, any>>({});
   const customFieldValuesRef = useRef<Record<string, any>>({});
@@ -262,7 +215,7 @@ const VehicleForm = ({
 
   const menuItems = [
     { key: "basic", label: "Basic Information" },
-    { key: "skillsAndConstraints", label: "Skills & Constraints" },
+    { key: "skillsAndConstraints", label: "Capacity and drivers" },
   ];
 
   return (
@@ -359,134 +312,41 @@ const VehicleForm = ({
             {/* Section 2: Skills & Constraints */}
             <div style={{ display: activeSection === "skillsAndConstraints" ? "block" : "none" }}>
               {/* Required skills and how they are matched */}
-              <FormSection icon={ShieldCheck} title="Required skills" description="Optional. Only drivers who have these skills can be given this vehicle.">
-                <Form.Item label="Skills" name="required_skills" extra="Type a skill and press Enter. For example: Heavy license, Refrigerated.">
+              <FormSection icon={ShieldCheck} title="Who can drive it" description="Optional. The licence or training a driver needs for this vehicle.">
+                <Form.Item label="Driver needs" name="required_skills" extra="Pick a skill your drivers have, or type a new one and press Enter. For example: Class 4 licence, Wheelchair lift.">
                   <Select
                     mode="tags"
                     style={{ width: "100%" }}
-                    placeholder="Add a skill"
+                    placeholder="No special skill needed"
                     aria-label="Required skills"
-                    options={[]}
+                    options={knownSkills.map((k) => ({ value: k, label: k }))}
                     tokenSeparators={[","]}
                     getPopupContainer={() => document.body}
                   />
                 </Form.Item>
-                <Form.Item label="A driver needs" name="relation" extra="This only matters when you list two or more skills.">
-                  <Radio.Group buttonStyle="solid">
-                    <Radio.Button value="and">All of these skills</Radio.Button>
-                    <Radio.Button value="or">Any one of them</Radio.Button>
-                  </Radio.Group>
-                </Form.Item>
+                {watchedSkills.length > 1 && (
+                  <Form.Item label="A driver needs" name="relation">
+                    <Radio.Group buttonStyle="solid">
+                      <Radio.Button value="and">All of these skills</Radio.Button>
+                      <Radio.Button value="or">Any one of them</Radio.Button>
+                    </Radio.Group>
+                  </Form.Item>
+                )}
+                {need.length > 0 && (
+                  <div className="-mt-1 mb-2 text-[13px]" style={{ color: qualified.length ? "#4A5750" : "#B42318" }}>
+                    {qualified.length === 0
+                      ? "No driver has this yet, so nobody qualifies for this vehicle. Add the skill to a driver in Team."
+                      : <>{qualified.length} of {drivers.length} drivers qualify: <span style={{ color: "#12211A" }}>{qualified.slice(0, 4).map((d) => d.name).join(", ")}{qualified.length > 4 ? ` and ${qualified.length - 4} more` : ""}</span>.</>}
+                    <div className="mt-0.5 text-xs" style={{ color: "#7A5200" }}>Planning warns about an unqualified driver but does not stop it yet.</div>
+                  </div>
+                )}
               </FormSection>
 
-              {/* Load constraints */}
-              <FormSection icon={Package} title="Load constraints" description="The most this vehicle can carry. A job that goes over any one of these is not assigned to it.">
-                <Form.List name="load_constraints">
-                  {(fields, { add, remove }) => (
-                    <>
-                      {fields.length === 0 && (
-                        <p className="m-0 mb-3 text-[13px] leading-5 text-[#626E67]">No constraints set for this vehicle.</p>
-                      )}
-
-                      {fields.length > 0 && (
-                        <div className="constraint-header constraint-grid mb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-[#626E67]">
-                          <span>Type</span>
-                          <span>Maximum</span>
-                          <span>Unit</span>
-                          <span />
-                        </div>
-                      )}
-
-                      {fields.map(({ key, name, ...restField }) => (
-                        <div className="constraint-grid mb-2" key={key}>
-                          <Form.Item
-                            {...restField}
-                            name={[name, "constraint_type"]}
-                            style={{ margin: 0 }}
-                            rules={[{ required: true, message: "Required" }]}
-                          >
-                            <Select
-                              options={CONSTRAINT_TYPES}
-                              placeholder="Type" aria-label="Constraint type"
-                              getPopupContainer={() => document.body}
-                              onChange={(val: ConstraintType) => {
-                                // Reset unit to the first option for the new type
-                                const constraints = form.getFieldValue("load_constraints");
-                                constraints[name].unit = getDefaultUnit(val);
-                                form.setFieldsValue({ load_constraints: constraints });
-                                triggerAutoSave();
-                              }}
-                            />
-                          </Form.Item>
-
-                          <Form.Item
-                            {...restField}
-                            name={[name, "max_value"]}
-                            style={{ margin: 0 }}
-                            rules={[{ required: true, message: "Required" }]}
-                          >
-                            <InputNumber
-                              placeholder="0" aria-label="Maximum load"
-                              min={0}
-                              style={{ width: "100%" }}
-                            />
-                          </Form.Item>
-
-                          <Form.Item
-                            noStyle
-                            shouldUpdate={(prev, cur) =>
-                              prev.load_constraints?.[name]?.constraint_type !==
-                              cur.load_constraints?.[name]?.constraint_type
-                            }
-                          >
-                            {() => {
-                              const constraintType: ConstraintType =
-                                form.getFieldValue(["load_constraints", name, "constraint_type"]);
-                              const unitOptions = constraintType
-                                ? CONSTRAINT_UNITS[constraintType]
-                                : [{ value: "units", label: "units" }];
-
-                              return (
-                                <Form.Item
-                                  {...restField}
-                                  name={[name, "unit"]}
-                                  style={{ margin: 0 }}
-                                  rules={[{ required: true, message: "Required" }]}
-                                >
-                                  <Select options={unitOptions} placeholder="Unit" aria-label="Constraint unit" getPopupContainer={() => document.body} />
-                                </Form.Item>
-                              );
-                            }}
-                          </Form.Item>
-
-                          <button
-                            type="button"
-                            aria-label="Remove this constraint"
-                            data-tip="Remove"
-                            className="tip inline-flex h-8 w-8 cursor-pointer items-center justify-center border-0 bg-transparent text-[#626E67] outline-none hover:bg-[#EAEFEC] hover:text-[#C9372C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0B5D3B]"
-                            onClick={() => {
-                              remove(name);
-                              triggerAutoSave();
-                            }}
-                          >
-                            <DeleteOutlined />
-                          </button>
-                        </div>
-                      ))}
-
-                      <button
-                        type="button"
-                        className="mt-1 inline-flex h-8 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-[13px] font-medium text-[#0B5D3B] outline-none hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0B5D3B]"
-                        onClick={() => {
-                          add({ constraint_type: "weight", max_value: 0, unit: "kg" });
-                          triggerAutoSave();
-                        }}
-                      >
-                        <PlusOutlined /> Add constraint
-                      </button>
-                    </>
-                  )}
-                </Form.List>
+              {/* What it carries: passengers, goods, daily limits */}
+              <FormSection icon={Package} title="What it carries" description="The most this vehicle can take at once. Only fill in what matters for your work.">
+                <Form.Item name="load_constraints" noStyle>
+                  <VehicleLoadEditor vehicleType={watchedType} vehicleName={watchedName} />
+                </Form.Item>
               </FormSection>
 
               <DynamicCustomFieldsForm
