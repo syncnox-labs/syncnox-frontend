@@ -391,7 +391,7 @@ export default function CustomFieldsSettingsPage() {
 
 
   return (
-    <div className="lang kit-fluid responsive-settings flex flex-col h-full min-h-0 min-w-0 overflow-hidden font-sans">
+    <div className="lang kit-fluid responsive-settings custom-fields-page flex min-h-0 min-w-0 flex-1 flex-col font-sans">
       {/* ── Page header: one main action, one secondary, and the rare destructive one kept quiet ── */}
       <div className="responsive-toolbar flex items-end justify-between pb-3 shrink-0">
         <SettingsPageTitle
@@ -413,7 +413,7 @@ export default function CustomFieldsSettingsPage() {
               setIsModalOpen(true);
             }}
           >
-            Add field
+            Add
           </ActionButton>
         </div>
       </div>
@@ -461,7 +461,7 @@ export default function CustomFieldsSettingsPage() {
       </div>
 
       {/* ── The fields ── */}
-      <div className="flex-1 overflow-y-auto pt-6 pb-8 space-y-10 custom-scrollbar pr-1">
+      <div className="custom-scrollbar min-h-0 flex-1 space-y-10 overflow-y-auto pt-6 pb-8 pr-1">
         {loading ? (
           <div className="flex items-center justify-center py-16">
             <Spin size="default" />

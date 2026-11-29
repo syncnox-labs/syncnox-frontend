@@ -64,7 +64,7 @@ export default function OptimizationRulesPage() {
   return (
     <div className="kit-fluid responsive-settings flex flex-col h-full min-w-0 min-h-0 overflow-hidden">
       {/* ── Page Header ─────────────────────────────────────────── */}
-      <div className="responsive-toolbar flex items-center justify-between pb-4 border-b border-gray-200 shrink-0">
+      <div className="responsive-toolbar flex items-center justify-between pb-4 border-b border-gray-200  shrink-0">
         <SettingsPageTitle
           title="Optimization Rules"
           description="Configure custom routing constraints and parameters applied during route optimization."
@@ -80,9 +80,9 @@ export default function OptimizationRulesPage() {
           </div>
         ) : (
           <div>
-            <p className="m-0 pt-4 text-xs leading-5 text-[#626F86]">
+            {/* <p className="m-0 pt-4 text-xs leading-5 text-[#626F86]">
               These rules apply to every new plan. Plans already optimized keep the rules they were built with until you optimize them again.
-            </p>
+            </p> */}
 
             <SettingSection icon={Warehouse} title="Depot and stops" description="Where each route begins and ends.">
               <SettingCheck id="rule-first-stop" label="Start at the depot" description="Each route begins at its assigned depot."

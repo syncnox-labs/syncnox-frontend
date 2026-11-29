@@ -14,6 +14,10 @@ import { CustomFieldDefinition, getCustomFields } from "@/apis/custom-fields.api
 import { DynamicCustomFieldsForm } from "@/components/DynamicCustomFieldsForm";
 import { AutoSaveSource, useQueuedAutoSave } from "@/hooks/useQueuedAutoSave";
 
+export interface DepotFormHandle {
+  save: () => Promise<void>;
+}
+
 interface DepotFormProps {
   initialValues?: Depot;
   onSubmit: (values: DepotPayload) => Promise<boolean>;
@@ -22,6 +26,7 @@ interface DepotFormProps {
   submitLabel?: string;
   isOnboarding?: boolean;
   existingDepots?: Depot[];
+  saveRef?: React.MutableRefObject<DepotFormHandle | null>;
 }
 
 const DepotForm = ({
@@ -32,6 +37,7 @@ const DepotForm = ({
   submitLabel,
   isOnboarding = false,
   existingDepots = [],
+  saveRef,
 }: DepotFormProps) => {
   const [messageApi, contextHolder] = message.useMessage();
   const [name, setName] = useState("");
@@ -118,6 +124,16 @@ const DepotForm = ({
       // The persistence function already displays the actionable error.
     }
   };
+
+  // Expose save handle to parent via ref
+  useEffect(() => {
+    if (saveRef) {
+      saveRef.current = { save: handleSave };
+    }
+    return () => {
+      if (saveRef) saveRef.current = null;
+    };
+  });
 
   const triggerAutoSave = () => {
     if (!initialValues?.id || isPrefillingRef.current) return;

@@ -212,7 +212,7 @@ export default function RoutesView() {
           return (val * 0.621371).toFixed(2);
         }
       },
-      width: 180,
+      width: 130,
     },
     {
       headerName: "Time",

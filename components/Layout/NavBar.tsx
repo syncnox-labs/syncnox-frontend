@@ -21,14 +21,14 @@ const NavBar = () => {
   const pageName = section.charAt(0).toUpperCase() + section.slice(1);
 
   return (
-    <div className="kit-fluid flex min-w-0 shrink-0 flex-wrap items-end justify-between gap-x-6 gap-y-2 bg-white px-4 pb-3 pt-3 sm:px-6 sm:pt-4">
+    <div className="kit-fluid flex min-w-0 shrink-0 flex-wrap items-end justify-between gap-x-6 gap-y-2 bg-white px-3 pb-2 pt-3 sm:px-4 sm:pt-4">
       <div className="min-w-0">
         <p className="m-0 text-[11px] font-medium uppercase leading-4 tracking-[0.09em] text-[#626E67]">
           {pageName}
           <span aria-hidden="true" className="mx-1.5 opacity-60">/</span>
           {activeLabel}
         </p>
-        <h1 className="kit-title m-0 mt-1 font-medium text-[#12211A]">{pageName}</h1>
+        <h1 className="kit-title m-0 mt-1 font-medium text-[#12211A]">{pathname === "/plan" ? activeLabel : pageName}</h1>
       </div>
       {/* The views of this page: plain words on one thin line, with a green line under the view you are on */}
       <nav aria-label={`${pageName} views`} className="max-w-full overflow-x-auto">

@@ -50,6 +50,7 @@ const theme: ThemeConfig = {
       optionSelectedBg: "#E7F3ED",
       optionActiveBg: "#F1F2F4",
       optionSelectedColor: "#0B5D3B",
+      controlItemBgActiveHover: "#D5EADF",
       controlHeight: 32,
       fontSize: 12,
     },

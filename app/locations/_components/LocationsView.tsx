@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { Button, Spin, Modal, message, Popconfirm } from "antd";
 import {
   Search,
@@ -17,7 +17,7 @@ import {
   LocationMapping,
   LOCATION_TYPE_OPTIONS,
 } from "@/apis/location-mapping.api";
-import DepotForm from "@/app/depot/_components/DepotForm";
+import DepotForm, { DepotFormHandle } from "@/app/depot/_components/DepotForm";
 import OpeningHoursSection from "@/components/OpeningHours/OpeningHoursSection";
 import LocationTypeIcon from "@/components/LocationTypeIcon";
 import DepotCard from "@/app/depot/_components/DepotCard";
@@ -87,6 +87,7 @@ export default function LocationsView({ defaultTab = "depots" }: LocationsViewPr
   const [depotCheckedIds, setDepotCheckedIds] = useState<number[]>([]);
   const [isCreateDepotModalOpen, setIsCreateDepotModalOpen] = useState(false);
   const [depotSearch, setDepotSearch] = useState("");
+  const depotSaveRef = useRef<DepotFormHandle | null>(null);
 
   useEffect(() => {
     fetchDepots();
@@ -366,16 +367,15 @@ export default function LocationsView({ defaultTab = "depots" }: LocationsViewPr
   return (
     <div className="lang kit-fluid responsive-entity-page flex flex-col h-full min-h-0 min-w-0 overflow-hidden font-sans">
       {/* Top Header */}
-      <div className="flex items-start justify-between pb-3 shrink-0 border-b border-gray-200">
+      <div className="flex flex-wrap items-center justify-between gap-y-2 pb-3 shrink-0 border-b border-gray-200 mb-0">
         <SettingsPageTitle
           title="Locations"
-          className="text-xl"
           description={activeTab === "depots"
             ? "Your operational bases — where vehicles start, end and are stored. Pick one to edit."
             : "Every other place your routes touch — customer sites, end-customers, pickup points, hubs. One list, filter by type."}
         />
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <EntityViewToggle value={view} onChange={setView} label="Location" />
           {activeTab === "depots" ? (
             <>
@@ -392,7 +392,7 @@ export default function LocationsView({ defaultTab = "depots" }: LocationsViewPr
                 type="text"
                 aria-label="Export locations"
                 data-tip="Export locations"
-            className="tip"
+                className="tip"
                 icon={<Download size={18} />}
                 disabled={depots.length === 0}
                 onClick={() => {
@@ -406,7 +406,7 @@ export default function LocationsView({ defaultTab = "depots" }: LocationsViewPr
                 onClick={() => setIsCreateDepotModalOpen(true)}
                 className="bg-[#003220] hover:bg-[#002417]"
               >
-                Add Depot
+                Add
               </Button>
             </>
           ) : (
@@ -449,7 +449,7 @@ export default function LocationsView({ defaultTab = "depots" }: LocationsViewPr
                 onClick={() => setAddLocationModalOpen(true)}
                 className="bg-[#003220] hover:bg-[#002417]"
               >
-                Add Location
+                Add
               </Button>
             </>
           )}
@@ -588,8 +588,8 @@ export default function LocationsView({ defaultTab = "depots" }: LocationsViewPr
           <button type="button" className="entity-back" onClick={() => setMobileDetailOpen(false)}>← Back to list</button>
             {selectedDepot ? (
               <>
-                <div className="flex items-center gap-3 px-5 py-3 border-b border-gray-200 shrink-0 bg-white">
-                  <div className="w-10 h-10 bg-[#F1F2F4] flex items-center justify-center text-[#4A5750] shrink-0">
+                <div className="flex items-center gap-3 px-5 py-3 border-b border-[#D5DCD8] shrink-0 bg-white">
+                  <div className="w-10 h-10 bg-[#F1F2F4] flex items-center justify-center text-[#4A5750] shrink-0 rounded-none">
                     <LocationTypeIcon icon="home" size={22} />
                   </div>
                   <div>
@@ -605,6 +605,17 @@ export default function LocationsView({ defaultTab = "depots" }: LocationsViewPr
                       {selectedDepot.address?.formatted_address || "No address set"}
                     </div>
                   </div>
+
+                  {/* TOP HEADER ACTION */}
+                  <div className="ml-auto flex items-center gap-2">
+                    <Button
+                      type="primary"
+                      loading={isDepotSaving}
+                      onClick={() => depotSaveRef.current?.save()}
+                    >
+                      Save
+                    </Button>
+                  </div>
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-4 px-5 custom-scrollbar">
@@ -615,8 +626,9 @@ export default function LocationsView({ defaultTab = "depots" }: LocationsViewPr
                     isLoading={isDepotSaving}
                     onCancel={() => {}}
                     existingDepots={depots}
+                    saveRef={depotSaveRef}
                   />
-                  <OpeningHoursSection kind="depot" id={selectedDepot.id} name={selectedDepot.name} />
+                  {/* <OpeningHoursSection kind="depot" id={selectedDepot.id} name={selectedDepot.name} /> */}
                 </div>
               </>
             ) : (
@@ -793,7 +805,7 @@ export default function LocationsView({ defaultTab = "depots" }: LocationsViewPr
                       isInline
                       existingLocations={locationMappings}
                     />
-                    <OpeningHoursSection kind="location" id={selectedMapping.id} name={selectedMapping.name} />
+                    {/* <OpeningHoursSection kind="location" id={selectedMapping.id} name={selectedMapping.name} /> */}
                   </div>
                 </>
               ) : (
