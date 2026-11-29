@@ -13,6 +13,8 @@ export interface LocationTypeOption {
   value: string;
   label: string;
   is_custom?: boolean;
+  /** Icon key from lib/locationTypes (kept once the backend stores it; otherwise picked from the name). */
+  icon?: string | null;
 }
 
 export const LOCATION_TYPE_OPTIONS: LocationTypeOption[] = [
@@ -118,7 +120,7 @@ export const fetchLocationTypes = async (): Promise<LocationTypeOption[]> => {
   }
 };
 
-export const createCustomLocationType = async (name: string): Promise<LocationTypeOption> => {
-  const response = await apiClient.post("/location-mappings/location-types", { name });
+export const createCustomLocationType = async (name: string, icon?: string): Promise<LocationTypeOption> => {
+  const response = await apiClient.post("/location-mappings/location-types", { name, ...(icon ? { icon } : {}) });
   return response.data;
 };

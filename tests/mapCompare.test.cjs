@@ -89,6 +89,7 @@ test("map details show a generic job's real route, time and address", () => {
   };
   const InfoWindow = load("RouteInfoWindow.tsx", {
     antd: mockAntd,
+    "./stopStatusConfirm": load("stopStatusConfirm.tsx"),
     "@/utils/jobs.utils": { STATUS_COLORS: { draft: "gray" } },
     "@/utils/app.utils": { formatTime12h: value => value },
     "@/apis/jobs.api": { updateJobStatus() {} },
@@ -96,6 +97,7 @@ test("map details show a generic job's real route, time and address", () => {
     "@/store/routes.store": { useRouteStore: () => ({ fetchRoutes() {} }) },
     "@/apis/location-mapping.api": { LOCATION_TYPE_OPTIONS: [] },
     "@/utils/customMapMarker": { getLocationTypeColor: () => "green" },
+    "@/components/LocationTypeIcon": { default: () => null },
   }).default;
   const delivery = candidate(0, 1, 10, "job", { lat: 45, lng: -73 });
   delivery.candidateName = "Unknown Candidate";

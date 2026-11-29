@@ -4,30 +4,24 @@ import {
   Form,
   Input,
   Select,
-  InputNumber,
   Button,
-  Row,
-  Col,
   message,
   Flex,
-  Typography,
-  Divider,
   Radio,
   Menu,
 } from "antd";
-import {
-  PlusCircleOutlined,
-  DeleteOutlined,
-  PlusOutlined,
-} from "@ant-design/icons";
-import { Vehicle, VehicleType, ConstraintType, LoadConstraint } from "@/types/vehicle.type";
+import { PlusCircleOutlined } from "@ant-design/icons";
+import { Vehicle, VehicleType, LoadConstraint } from "@/types/vehicle.type";
 import { useVehicleStore } from "@/store/vehicle.store";
 import { isTextInput } from "@/utils/form.utils";
 import { CustomFieldDefinition, getCustomFields } from "@/apis/custom-fields.api";
 import { DynamicCustomFieldsForm } from "@/components/DynamicCustomFieldsForm";
 import { AutoSaveSource, useQueuedAutoSave } from "@/hooks/useQueuedAutoSave";
+import FormSection from "@/components/Settings/FormSection";
+import VehicleLoadEditor from "./VehicleLoadEditor";
+import { useTeamStore } from "@/store/team.store";
+import { Package, ShieldCheck, Tag, Truck as TruckIcon } from "lucide-react";
 
-const { Text } = Typography;
 
 interface VehicleFormProps {
   initialData?: Vehicle | null;
@@ -49,59 +43,8 @@ const VEHICLE_TYPES: { value: VehicleType; label: string }[] = [
   { value: "mountain_bike", label: "Mountain Bike" },
 ];
 
-// Maps each constraint type to its available units
-const CONSTRAINT_UNITS: Record<ConstraintType, { value: string; label: string }[]> = {
-  capacity: [
-    { value: "seats", label: "seats" },
-    { value: "passengers", label: "passengers" },
-  ],
-  weight: [
-    { value: "kg", label: "kg" },
-    { value: "lb", label: "lb" },
-    { value: "t", label: "t (tonne)" },
-  ],
-  volume: [
-    { value: "m3", label: "m³" },
-    { value: "L", label: "L" },
-    { value: "ft3", label: "ft³" },
-  ],
-  quantity: [
-    { value: "units", label: "units" },
-    { value: "boxes", label: "boxes" },
-    { value: "items", label: "items" },
-  ],
-  pallets: [
-    { value: "pallets", label: "pallets" },
-  ],
-  distance: [
-    { value: "km", label: "km" },
-    { value: "mi", label: "mi" },
-  ],
-  duration: [
-    { value: "min", label: "min" },
-    { value: "hr", label: "hr" },
-  ],
-  custom: [],
-};
-
-const CONSTRAINT_TYPES: { value: ConstraintType; label: string }[] = [
-  { value: "capacity", label: "Capacity" },
-  { value: "weight", label: "Weight" },
-  { value: "volume", label: "Volume" },
-  { value: "quantity", label: "Quantity" },
-  { value: "pallets", label: "Pallets" },
-  { value: "distance", label: "Distance" },
-  { value: "duration", label: "Duration" },
-  { value: "custom", label: "Custom" },
-];
-
-// Get default unit for a given constraint type
-function getDefaultUnit(type: ConstraintType): string {
-  const units = CONSTRAINT_UNITS[type];
-  return units?.[0]?.value ?? "units";
-}
-
-type SectionKey = "basic" | "skillsAndConstraints";
+// One question per tab: what it is, what it carries, who drives it, how far it can go.
+type SectionKey = "basic" | "capacity" | "driver" | "limits";
 
 const VehicleForm = ({
   initialData = null,
@@ -116,6 +59,19 @@ const VehicleForm = ({
     useVehicleStore();
 
   const [activeSection, setActiveSection] = useState<SectionKey>("basic");
+  const watchedType = Form.useWatch("type", form) as VehicleType | undefined;
+  const watchedName = Form.useWatch("name", form) as string | undefined;
+  const watchedSkills = (Form.useWatch("required_skills", form) as string[] | undefined) ?? [];
+  const watchedRelation = (Form.useWatch("relation", form) as "and" | "or" | undefined) ?? "and";
+  const { teams } = useTeamStore();
+  // Skills drivers already have, offered as choices so names match exactly
+  const knownSkills = Array.from(new Set((teams ?? []).flatMap((t) => t.skills ?? []).map((x) => String(x).trim()).filter(Boolean))).sort();
+  const drivers = (teams ?? []).filter((t) => String(t.role_type ?? "driver") === "driver" && String(t.status ?? "active") === "active");
+  const need = watchedSkills.map((x) => String(x).toLowerCase().trim()).filter(Boolean);
+  const qualified = need.length === 0 ? drivers : drivers.filter((d) => {
+    const has = new Set((d.skills ?? []).map((x) => String(x).toLowerCase().trim()));
+    return watchedRelation === "or" ? need.some((n) => has.has(n)) : need.every((n) => has.has(n));
+  });
   const [customFieldDefs, setCustomFieldDefs] = useState<CustomFieldDefinition[]>([]);
   const [customFieldValues, setCustomFieldValues] = useState<Record<string, any>>({});
   const customFieldValuesRef = useRef<Record<string, any>>({});
@@ -259,12 +215,14 @@ const VehicleForm = ({
   };
 
   const menuItems = [
-    { key: "basic", label: "Basic Information" },
-    { key: "skillsAndConstraints", label: "Skills & Constraints" },
+    { key: "basic", label: "Basic information" },
+    { key: "capacity", label: "Capacity" },
+    { key: "driver", label: "Driver" },
+    { key: "limits", label: "Limits" },
   ];
 
   return (
-    <Flex className="responsive-entity-form" style={{ height: isInline ? "auto" : "100%", overflow: isInline ? "visible" : "hidden" }}>
+    <Flex vertical className="responsive-entity-form" style={{ height: isInline ? "auto" : "100%", overflow: isInline ? "visible" : "hidden" }}>
       {contextHolder}
 
       {/* Left Sidebar Menu */}
@@ -276,22 +234,15 @@ const VehicleForm = ({
       </label>
       <div
         className="entity-form-nav"
-        style={{
-          width: "200px",
-          borderRight: "1px solid #f0f0f0",
-          paddingRight: "8px",
-          paddingTop: "12px",
-        }}
+        style={{ boxShadow: "inset 0 -2px 0 #DCDFE4", marginBottom: 16, flexShrink: 0 }}
       >
         <Menu
-          mode="inline"
+          mode="horizontal"
+          disabledOverflow
           selectedKeys={[activeSection]}
           onClick={({ key }) => setActiveSection(key as SectionKey)}
           items={menuItems}
-          style={{
-            border: "none",
-            fontSize: "14px",
-          }}
+          style={{ border: "none", fontSize: "14px", background: "transparent", lineHeight: "34px" }}
         />
       </div>
 
@@ -302,7 +253,8 @@ const VehicleForm = ({
         style={{
           flex: 1,
           overflow: isInline ? "visible" : "hidden",
-          paddingLeft: "12px",
+          paddingLeft: 0,
+          minHeight: 0,
         }}
       >
         {/* Scrollable Form Area */}
@@ -329,240 +281,35 @@ const VehicleForm = ({
             {/* Section 1: Basic Information */}
             <div style={{ display: activeSection === "basic" ? "block" : "none" }}>
               {/* Row 1: Name, License Plate */}
-              <Row gutter={16}>
-                <Col xs={24} sm={12}>
-                  <Form.Item
-                    label="Name"
-                    name="name"
-                    rules={[
-                      { required: true, message: "Please enter vehicle name" },
-                    ]}
-                  >
-                    <Input placeholder="Enter vehicle name" />
-                  </Form.Item>
-                </Col>
-                <Col xs={24} sm={12}>
-                  <Form.Item label="License Plate" name="license_plate">
-                    <Input placeholder="Enter license plate" />
-                  </Form.Item>
-                </Col>
-              </Row>
+              <FormSection icon={Tag} title="Identity" description="How this vehicle is named in plans and on the road.">
+                <Form.Item label="Name" name="name" rules={[{ required: true, message: "Please enter vehicle name" }]}>
+                  <Input />
+                </Form.Item>
+                <Form.Item label="License plate" name="license_plate">
+                  <Input style={{ maxWidth: 250 }} />
+                </Form.Item>
+              </FormSection>
 
-              {/* Row 2: Make, Model */}
-              <Row gutter={16}>
-                <Col xs={24} sm={12}>
+              <FormSection icon={TruckIcon} title="Vehicle" description="What kind of vehicle it is.">
+                <Form.Item label="Type" name="type">
+                  <Select
+                    showSearch
+                    placeholder="Select vehicle type"
+                    options={VEHICLE_TYPES}
+                    allowClear
+                    style={{ maxWidth: 250 }}
+                    getPopupContainer={() => document.body}
+                  />
+                </Form.Item>
+                <div className="grid grid-cols-2 gap-3">
                   <Form.Item label="Make" name="make">
-                    <Input placeholder="Enter vehicle make" />
+                    <Input />
                   </Form.Item>
-                </Col>
-                <Col xs={24} sm={12}>
                   <Form.Item label="Model" name="model">
-                    <Input placeholder="Enter vehicle model" />
-                  </Form.Item>
-                </Col>
-              </Row>
-
-              {/* Row 3: Type */}
-              <Row gutter={16}>
-                <Col span={24}>
-                  <Form.Item label="Type" name="type">
-                    <Select
-                      showSearch
-                      placeholder="Select vehicle type"
-                      options={VEHICLE_TYPES}
-                      allowClear
-                      getPopupContainer={() => document.body}
-                    />
-                  </Form.Item>
-                </Col>
-              </Row>
-            </div>
-
-            {/* Section 2: Skills & Constraints */}
-            <div style={{ display: activeSection === "skillsAndConstraints" ? "block" : "none" }}>
-              {/* Required Skills & Skill Relation */}
-              <Text
-                strong
-                style={{
-                  display: "block",
-                  letterSpacing: "0.08em",
-                  fontSize: 11,
-                  color: "#8c8c8c",
-                  marginBottom: 4,
-                }}
-              >
-                REQUIRED SKILLS (OPTIONAL)
-              </Text>
-              <Text type="secondary" style={{ fontSize: 12, display: "block", marginBottom: 12 }}>
-                Drivers assigned to this vehicle must possess the matching required skills.
-              </Text>
-
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-semibold text-gray-700">Required Skills</span>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] text-gray-500 font-medium">Match Logic:</span>
-                  <Form.Item name="relation" noStyle>
-                    <Radio.Group size="small" buttonStyle="solid" className="shrink-0">
-                      <Radio.Button value="and">All (AND)</Radio.Button>
-                      <Radio.Button value="or">Any (OR)</Radio.Button>
-                    </Radio.Group>
+                    <Input />
                   </Form.Item>
                 </div>
-              </div>
-
-              <Form.Item name="required_skills" style={{ marginBottom: 16 }}>
-                <Select
-                  mode="tags"
-                  style={{ width: "100%" }}
-                  placeholder="Type a skill and press Enter (e.g., Heavy License, Refrigerated)"
-                  options={[]}
-                  tokenSeparators={[","]}
-                  getPopupContainer={() => document.body}
-                />
-              </Form.Item>
-
-              <Divider style={{ marginTop: 8, marginBottom: 16 }} />
-
-              {/* Dynamic Load Constraints */}
-              <Text
-                strong
-                style={{
-                  display: "block",
-                  letterSpacing: "0.08em",
-                  fontSize: 11,
-                  color: "#8c8c8c",
-                  marginBottom: 4,
-                }}
-              >
-                LOAD CONSTRAINTS
-              </Text>
-              <Text type="secondary" style={{ fontSize: 12, display: "block", marginBottom: 12 }}>
-                Add one or more constraints. Orders exceeding any constraint will not be assigned to this vehicle.
-              </Text>
-
-              <Form.List name="load_constraints">
-                {(fields, { add, remove }) => (
-                  <>
-                    {/* Table header */}
-                    {fields.length > 0 && (
-                      <Row className="constraint-header" gutter={8} style={{ marginBottom: 4 }}>
-                        <Col flex="160px">
-                          <Text type="secondary" style={{ fontSize: 12 }}>Constraint type</Text>
-                        </Col>
-                        <Col flex="1">
-                          <Text type="secondary" style={{ fontSize: 12 }}>Max value</Text>
-                        </Col>
-                        <Col flex="100px">
-                          <Text type="secondary" style={{ fontSize: 12 }}>Unit</Text>
-                        </Col>
-                        <Col flex="32px" />
-                      </Row>
-                    )}
-
-                    {fields.map(({ key, name, ...restField }) => (
-                      <Row className="constraint-row" key={key} gutter={8} align="middle" style={{ marginBottom: 8 }}>
-                        {/* Constraint type */}
-                        <Col flex="160px">
-                          <Form.Item
-                            {...restField}
-                            name={[name, "constraint_type"]}
-                            style={{ margin: 0 }}
-                            rules={[{ required: true, message: "Required" }]}
-                          >
-                            <Select
-                              options={CONSTRAINT_TYPES}
-                              placeholder="Constraint type" aria-label="Constraint type"
-                              getPopupContainer={() => document.body}
-                              onChange={(val: ConstraintType) => {
-                                // Reset unit to the first option for the new type
-                                const constraints = form.getFieldValue("load_constraints");
-                                constraints[name].unit = getDefaultUnit(val);
-                                form.setFieldsValue({ load_constraints: constraints });
-                                triggerAutoSave();
-                              }}
-                            />
-                          </Form.Item>
-                        </Col>
-
-                        {/* Max value */}
-                        <Col flex="1">
-                          <Form.Item
-                            {...restField}
-                            name={[name, "max_value"]}
-                            style={{ margin: 0 }}
-                            rules={[{ required: true, message: "Required" }]}
-                          >
-                            <InputNumber
-                              placeholder="0" aria-label="Maximum load"
-                              min={0}
-                              style={{ width: "100%" }}
-                            />
-                          </Form.Item>
-                        </Col>
-
-                        {/* Unit */}
-                        <Col flex="100px">
-                          <Form.Item
-                            noStyle
-                            shouldUpdate={(prev, cur) =>
-                              prev.load_constraints?.[name]?.constraint_type !==
-                              cur.load_constraints?.[name]?.constraint_type
-                            }
-                          >
-                            {() => {
-                              const constraintType: ConstraintType =
-                                form.getFieldValue(["load_constraints", name, "constraint_type"]);
-                              const unitOptions = constraintType
-                                ? CONSTRAINT_UNITS[constraintType]
-                                : [{ value: "units", label: "units" }];
-
-                              return (
-                                <Form.Item
-                                  {...restField}
-                                  name={[name, "unit"]}
-                                  style={{ margin: 0 }}
-                                  rules={[{ required: true, message: "Required" }]}
-                                >
-                                  <Select options={unitOptions} placeholder="Unit" aria-label="Constraint unit" getPopupContainer={() => document.body} />
-                                </Form.Item>
-                              );
-                            }}
-                          </Form.Item>
-                        </Col>
-
-                        {/* Delete button */}
-                        <Col flex="32px">
-                          <Button
-                            type="text"
-                            danger
-                            icon={<DeleteOutlined />}
-                            onClick={() => {
-                              remove(name);
-                              triggerAutoSave();
-                            }}
-                            style={{ padding: 0, width: 32 }}
-                          />
-                        </Col>
-                      </Row>
-                    ))}
-
-                    {/* Add constraint row */}
-                    <Button
-                      type="dashed"
-                      onClick={() => {
-                        add({ constraint_type: "weight", max_value: 0, unit: "kg" });
-                        triggerAutoSave();
-                      }}
-                      icon={<PlusOutlined />}
-                      block
-                      style={{ marginTop: 4 }}
-                    >
-                      Add constraint
-                    </Button>
-                  </>
-                )}
-              </Form.List>
-
+              </FormSection>
               <DynamicCustomFieldsForm
                 customFields={customFieldDefs}
                 values={customFieldValues}
@@ -572,6 +319,52 @@ const VehicleForm = ({
                   triggerAutoSave();
                 }}
               />
+            </div>
+
+            {/* Driver: who may drive it */}
+            <div style={{ display: activeSection === "driver" ? "block" : "none" }}>
+              {/* Required skills and how they are matched */}
+              <FormSection icon={ShieldCheck} title="Who can drive it" description="Optional. The licence or training a driver needs for this vehicle.">
+                <Form.Item label="Driver needs" name="required_skills" extra="Pick a skill your drivers have, or type a new one and press Enter. For example: Class 4 licence, Wheelchair lift.">
+                  <Select
+                    mode="tags"
+                    style={{ width: "100%" }}
+                    placeholder="No special skill needed"
+                    aria-label="Required skills"
+                    options={knownSkills.map((k) => ({ value: k, label: k }))}
+                    tokenSeparators={[","]}
+                    getPopupContainer={() => document.body}
+                  />
+                </Form.Item>
+                {watchedSkills.length > 1 && (
+                  <Form.Item label="A driver needs" name="relation">
+                    <Radio.Group buttonStyle="solid">
+                      <Radio.Button value="and">All of these skills</Radio.Button>
+                      <Radio.Button value="or">Any one of them</Radio.Button>
+                    </Radio.Group>
+                  </Form.Item>
+                )}
+                {need.length > 0 && (
+                  <div className="-mt-1 mb-2 text-[13px]" style={{ color: qualified.length ? "#4A5750" : "#B42318" }}>
+                    {qualified.length === 0
+                      ? "No driver has this yet, so nobody qualifies for this vehicle. Add the skill to a driver in Team."
+                      : <>{qualified.length} of {drivers.length} drivers qualify: <span style={{ color: "#12211A" }}>{qualified.slice(0, 4).map((d) => d.name).join(", ")}{qualified.length > 4 ? ` and ${qualified.length - 4} more` : ""}</span>.</>}
+                    <div className="mt-0.5 text-xs" style={{ color: "#7A5200" }}>Planning warns about an unqualified driver but does not stop it yet.</div>
+                  </div>
+                )}
+              </FormSection>
+
+            </div>
+
+            {/* Capacity and Limits share the one load_constraints list, so one field serves both tabs */}
+            <div style={{ display: activeSection === "capacity" || activeSection === "limits" ? "block" : "none" }}>
+              <FormSection icon={Package}
+                title={activeSection === "limits" ? "Limits" : "Capacity"}
+                description={activeSection === "limits" ? "How far or how long this vehicle can work in a day. Leave empty for no limit." : "The most this vehicle can take at once."}>
+                <Form.Item name="load_constraints" noStyle>
+                  <VehicleLoadEditor part={activeSection === "limits" ? "limits" : "capacity"} vehicleType={watchedType} vehicleName={watchedName} />
+                </Form.Item>
+              </FormSection>
             </div>
           </Form>
         </Flex>

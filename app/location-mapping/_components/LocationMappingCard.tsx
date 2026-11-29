@@ -1,5 +1,5 @@
 import { LocationMapping, LOCATION_TYPE_OPTIONS } from "@/apis/location-mapping.api";
-import { MapPin } from "lucide-react";
+import LocationTypeIcon from "@/components/LocationTypeIcon";
 import { Checkbox } from "antd";
 
 import { useLocationMappingStore } from "@/store/location-mapping.store";
@@ -59,11 +59,9 @@ const LocationMappingCard = ({
         </div>
       )}
       <div
-        className={`w-9 h-9 flex items-center justify-center shrink-0 rounded-none ${
-          isSelected ? "bg-[#003220] text-white" : "bg-slate-100 text-[#003220]"
-        }`}
+        className={`w-8 h-9 flex items-center justify-center shrink-0 ${isSelected ? "text-[#003220]" : "text-[#3A4740]"}`}
       >
-        <MapPin size={18} />
+        <LocationTypeIcon type={String(rawType)} label={displayType} size={20} weight={isSelected ? "bold" : "light"} />
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-1">
@@ -71,7 +69,7 @@ const LocationMappingCard = ({
             {mapping.name}
           </span>
           {displayType && (
-            <span className="px-1.5 py-0.2 text-[9.5px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded shrink-0">
+            <span className="px-1.5 py-0.5 text-[11px] font-medium bg-[#F1F3F2] text-[#4A5750] border border-[#DCE1DE] shrink-0">
               {displayType}
             </span>
           )}
