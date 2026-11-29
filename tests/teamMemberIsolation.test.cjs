@@ -5,7 +5,7 @@ const ts = require('typescript');
 
 function harness(kind = 'team') {
   const effects = [], saves = [], updates = [], forms = [];
-  const Form = Object.assign(() => {}, { useForm: () => {
+  const Form = Object.assign(() => {}, { useWatch: (name, form) => form?.getFieldValue?.(name), useForm: () => {
     let fields = {};
     const form = {
       resetFields: () => { fields = {}; },

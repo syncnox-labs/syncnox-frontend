@@ -2,6 +2,8 @@
 
 import { App, ConfigProvider, TimePicker, DatePicker } from "antd";
 import theme from "@/config/theme.config";
+import { RouteLoader } from "@/components/ui/Loader";
+import { emptyArt } from "@/lib/empty/emptyArt";
 
 // Global override: make all TimePicker and DatePicker instances auto-save on time click without requiring OK button
 if (typeof window !== "undefined") {
@@ -29,6 +31,15 @@ export default function AntdConfigProvider({
   return (
     <ConfigProvider
       theme={theme}
+      // One loader everywhere: every antd <Spin> draws the Syncnox loop
+      spin={{ indicator: <RouteLoader /> }}
+      // Empty lists, tables and dropdowns: the same line drawings as the rest of the app
+      renderEmpty={(name) => (
+        <div className="flex flex-col items-center gap-1.5 py-4 text-center">
+          <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: emptyArt(name === "Select" || name === "Cascader" || name === "TreeSelect" ? "search" : "generic", name === "Select" || name === "Cascader" || name === "TreeSelect" ? 28 : 40) }} />
+          <span className="text-[13px] text-[#6B7075]">{name === "Select" || name === "Cascader" || name === "TreeSelect" ? "No options" : "Nothing here yet"}</span>
+        </div>
+      )}
       form={{
         requiredMark: (label, { required }) => (
           <>
