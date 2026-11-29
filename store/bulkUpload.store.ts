@@ -13,6 +13,9 @@ interface BulkUploadStore {
   // Default scheduled date for bulk upload
   defaultScheduledDate: string | null;
 
+  // Active template type for bulk upload
+  templateType: string;
+
   // Column mapping
   columnMapping: Record<string, string>; // {identifier: excel_column_name}
   saveAsDefault: boolean;
@@ -25,6 +28,7 @@ interface BulkUploadStore {
   setCurrentStep: (step: number) => void;
   setUploadedFile: (file: File | null) => void;
   setUploadResponse: (response: BulkUploadResponse | null) => void;
+  setTemplateType: (type: string) => void;
   setDefaultScheduledDate: (date: string | null) => void;
   setColumnMapping: (mapping: Record<string, string>) => void;
   setSaveAsDefault: (save: boolean) => void;
@@ -34,20 +38,28 @@ interface BulkUploadStore {
   reset: () => void;
 }
 
-const initialState = {
+/** Today in the browser's own calendar. toISOString() gives the UTC date, which is tomorrow after 7 PM in Montreal. */
+const localToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+// A function, so "today" is worked out when an upload starts, not once when the app loads.
+const initialState = () => ({
   currentStep: 1,
   uploadedFile: null,
   uploadResponse: null,
-  defaultScheduledDate: new Date().toISOString().split("T")[0], // Today's date in YYYY-MM-DD
+  templateType: "worker_shuttle",
+  defaultScheduledDate: localToday(), // Today in YYYY-MM-DD, local calendar
   columnMapping: {},
   saveAsDefault: true, // Default to checked
   geocodedData: [],
   isGeocoding: false,
-};
+});
 
 export const useBulkUploadStore = create<BulkUploadStore>()(
   immer((set) => ({
-    ...initialState,
+    ...initialState(),
 
     setCurrentStep: (step: number) => {
       set((state) => {
@@ -64,6 +76,12 @@ export const useBulkUploadStore = create<BulkUploadStore>()(
     setUploadResponse: (response: BulkUploadResponse | null) => {
       set((state) => {
         state.uploadResponse = response;
+      });
+    },
+
+    setTemplateType: (type: string) => {
+      set((state) => {
+        state.templateType = type;
       });
     },
 
@@ -109,7 +127,7 @@ export const useBulkUploadStore = create<BulkUploadStore>()(
     },
 
     reset: () => {
-      set(() => initialState);
+      set(() => initialState());
     },
   }))
 );

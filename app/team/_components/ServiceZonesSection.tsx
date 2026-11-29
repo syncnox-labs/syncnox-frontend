@@ -15,9 +15,9 @@ const ZONE_COLOR_NAMES: Record<string, string> = {
 };
 
 interface ServiceZonesSectionProps {
-  driverId: number;
+  driverId?: number;
   zones: ZonePolygon[];
-  onZonesChange: (zones: ZonePolygon[]) => void;
+  onZonesChange: (zones: ZonePolygon[], isUserEdit?: boolean) => void;
 }
 
 const ServiceZonesSection: React.FC<ServiceZonesSectionProps> = ({
@@ -25,36 +25,43 @@ const ServiceZonesSection: React.FC<ServiceZonesSectionProps> = ({
   zones,
   onZonesChange,
 }) => {
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!!driverId);
 
   // Load existing zones
   useEffect(() => {
-    const load = async () => {
-      setIsLoading(true);
+    if (!driverId) {
+      setIsLoading(false);
+      return;
+    }
+    let isMounted = true;
+    const loadZones = async () => {
       try {
+        setIsLoading(true);
         const data = await fetchDriverZones(driverId);
-        if (data && data.length > 0) {
-          onZonesChange(data);
+        if (isMounted && data) {
+          onZonesChange(data, false); // false = initial load, NOT user edit
         }
-      } catch {
-        // No zones yet – that's fine
+      } catch (err) {
+        console.error("Failed to load driver zones:", err);
       } finally {
-        setIsLoading(false);
+        if (isMounted) setIsLoading(false);
       }
     };
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    loadZones();
+    return () => {
+      isMounted = false;
+    };
   }, [driverId]);
 
   const handleClearAll = () => {
-    onZonesChange([]);
+    onZonesChange([], true); // true = user edit
   };
 
   return (
     <div className="px-1 flex flex-col gap-4">
       {/* Header */}
       <div>
-        <h3 className="m-0 mb-1 font-semibold text-gray-800 text-sm">
+        <h3 className="m-0 mb-1 font-medium text-gray-800 text-sm">
           Service Areas
         </h3>
         <p className="text-xs text-gray-500">
@@ -66,18 +73,21 @@ const ServiceZonesSection: React.FC<ServiceZonesSectionProps> = ({
 
       {/* Map */}
       {isLoading ? (
-        <div className="h-[400px] flex items-center justify-center bg-gray-50 rounded-lg border border-gray-200">
+        <div className="h-[400px] flex items-center justify-center bg-gray-50 border border-gray-200">
           <Spin size="large" />
         </div>
       ) : (
-        <ServiceZoneMap zones={zones} onZonesChange={onZonesChange} />
+        <ServiceZoneMap
+          zones={zones}
+          onZonesChange={(newZones) => onZonesChange(newZones, true)}
+        />
       )}
 
       {/* Zones summary list */}
       {zones.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-3 justify-between">
-            <span className="text-xs font-semibold text-gray-700">
+            <span className="text-xs font-medium text-gray-700">
               Defined zones:
             </span>
             <Button
@@ -112,7 +122,7 @@ const ServiceZonesSection: React.FC<ServiceZonesSectionProps> = ({
         <Alert
           type="info"
           showIcon
-          message="No service zones defined"
+          title="No service zones defined"
           description='Click the "+" button on the map to draw a service zone for this driver.'
           className="rounded-lg border-blue-100 bg-blue-50/50"
         />

@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Button, Flex, Spin, message, Modal } from "antd";
+import { Button, Flex, Spin, message, Modal, Alert } from "antd";
 import { MobileOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { activateDriver, deactivateDriver } from "@/apis/team.api";
 import { useTeamStore } from "@/store/team.store";
 
 interface MobileAppSectionProps {
-  driverId: number;
+  driverId?: number;
   initialActivationCode?: string | null;
 }
 
@@ -18,6 +18,19 @@ const MobileAppSection = ({
   >(initialActivationCode);
   const [loading, setLoading] = useState(false);
   const { fetchTeams } = useTeamStore();
+
+  if (!driverId) {
+    return (
+      <div className="p-4 border border-gray-200 bg-gray-50/50">
+        <Alert
+          type="info"
+          showIcon
+          message="Mobile App Access"
+          description="Once you save this team member, you will be able to generate their 12-digit mobile app activation code here."
+        />
+      </div>
+    );
+  }
 
   const handleActivate = async () => {
     setLoading(true);
@@ -55,6 +68,8 @@ const MobileAppSection = ({
       content: "This will clear the activation key and log the driver out. Are you sure?",
       okText: "Yes",
       cancelText: "No",
+      okType: "danger",
+      maskClosable: true,
       okButtonProps: { danger: true, className: "!rounded-none" },
       cancelButtonProps: { className: "!rounded-none" },
       onOk: handleDeactivate,
@@ -65,14 +80,14 @@ const MobileAppSection = ({
     if (!code) return "";
     const clean = code.replace(/\D/g, "");
     if (clean.length === 12) {
-      return `${clean.slice(0, 4)} – ${clean.slice(4, 8)} – ${clean.slice(8, 12)}`;
+      return `${clean.slice(0, 4)}   ${clean.slice(4, 8)}   ${clean.slice(8, 12)}`;
     }
     return code;
   };
 
   return (
     <div className="py-2 px-1 min-h-[350px]">
-      <h3 className="text-xl font-semibold text-gray-900 mb-8">Mobile app</h3>
+      <h3 className="text-xl font-medium text-gray-900 mb-8">Mobile app</h3>
 
       <Spin spinning={loading} tip="Processing...">
         <Flex
@@ -94,7 +109,7 @@ const MobileAppSection = ({
 
               <div className="text-lg font-medium text-gray-700 text-center">
                 Activation key:{" "}
-                <span className="font-mono text-2xl font-bold text-gray-900 ml-2 tracking-[0.5px]">
+                <span className="font-mono text-2xl font-medium text-gray-900 ml-2 tracking-[0.5px]">
                   {formatActivationCode(activationCode)}
                 </span>
               </div>
@@ -105,8 +120,9 @@ const MobileAppSection = ({
               </p>
 
               <Button
-                type="primary"
+                // type="primary"
                 danger
+                loading={loading}
                 onClick={confirmDeactivate}
                 className="mb-8 !rounded-none shadow-none"
               >
@@ -135,6 +151,7 @@ const MobileAppSection = ({
 
               <Button
                 type="primary"
+                loading={loading}
                 onClick={handleActivate}
                 className="h-10 px-8 text-[13px] font-medium !rounded-none shadow-none mb-8"
               >

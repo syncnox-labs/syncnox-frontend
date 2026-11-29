@@ -1,6 +1,23 @@
 import apiClient from "@/config/apiClient.config";
 import { Job, FetchJobsParams } from "@/types/job.type";
 
+export interface JobsCalendarResponse {
+  date: string | null;
+  status: string;
+  available_dates: string[];
+  unscheduled_count: number;
+  total: number;
+  jobs: Job[];
+}
+
+export const fetchJobsCalendar = async (date: string | null, status: string, skip = 0): Promise<JobsCalendarResponse> => {
+  const query = new URLSearchParams({ status });
+  if (date) query.set("date", date);
+  if (skip) query.set("skip", String(skip));
+  const response = await apiClient.get<JobsCalendarResponse>(`/jobs/calendar?${query}`);
+  return response.data;
+};
+
 export const fetchJobs = async (params?: FetchJobsParams): Promise<Job[]> => {
   const queryParams = new URLSearchParams();
 
@@ -27,13 +44,14 @@ export const fetchJobs = async (params?: FetchJobsParams): Promise<Job[]> => {
   return response.data;
 };
 
-export const createJob = async (job: Job): Promise<Job> => {
-  const response = await apiClient.post<Job>("/jobs", job);
+export const createJob = async (job: any): Promise<Job | Job[]> => {
+  const response = await apiClient.post<Job | Job[]>("/jobs", job);
   return response.data;
 };
 
-export const updateJob = async (job: Job): Promise<Job> => {
-  const response = await apiClient.put<Job>(`/jobs/${job.id}`, job);
+export const updateJob = async (job: { id: number } & Partial<Job>): Promise<Job> => {
+  const { id, ...changes } = job;
+  const response = await apiClient.put<Job>(`/jobs/${id}`, changes);
   return response.data;
 };
 

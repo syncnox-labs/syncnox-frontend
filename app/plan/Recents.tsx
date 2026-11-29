@@ -12,6 +12,7 @@ import { useTeamStore } from "@/store/team.store";
 import { useIndexStore } from "@/store/index.store";
 import { Button, Typography, Drawer, Flex } from "antd";
 import JobForm from "@/components/Jobs/JobForm";
+import EditJobTitle from "@/components/Jobs/EditJobTitle";
 import CreateRouteModal from "./_components/CreateRouteModal";
 import ResizeHandle from "@/components/ResizeHandle";
 import DraftJobsDatePicker from "@/components/Jobs/DraftJobsDatePicker";
@@ -47,8 +48,8 @@ const Recents = () => {
     .map((job, index) => ({
       id: job.id,
       position: {
-        lat: job.location.lat,
-        lng: job.location.lng,
+        lat: job.location!.lat,
+        lng: job.location!.lng,
       },
       description: job.address_formatted || "No address",
       duration: job.service_duration,
@@ -62,22 +63,22 @@ const Recents = () => {
   const columns = [
     ...createJobTableColumns({
       viewColumnRenderer: (params: any) => (
-        <Button
-          type="link"
-          size="small"
+        <button
+          type="button"
           onClick={() => {
             if (params.data.location?.lat && params.data.location?.lng) {
               setMapCenter({
                 lat: params.data.location.lat,
                 lng: params.data.location.lng,
               });
-              // Auto-open tooltip when Map View is clicked
+              // Auto-open tooltip when ID is clicked
               setSelectedMarkerId(params.data.id);
             }
           }}
+          className="text-blue-600 hover:underline font-semibold cursor-pointer border-none bg-transparent p-0"
         >
-          Map View
-        </Button>
+          {params.value}
+        </button>
       ),
       teamsMap: getTeamsMap(),
     }),
@@ -100,6 +101,14 @@ const Recents = () => {
       entityName: "Job",
     }),
   ];
+
+  const recentsJobDates = Array.from(
+    new Set(
+      draftJobs
+        .map((j) => j.scheduled_date)
+        .filter((d): d is string => Boolean(d))
+    )
+  );
 
   if (error) {
     return <div>Error: {error}</div>;
@@ -135,19 +144,20 @@ const Recents = () => {
 
         {/* Jobs Section Panel */}
         <Panel defaultSize={60} minSize={5}>
-          <div className="flex flex-col h-full mt-2">
-            <Flex justify="space-between" align="center" className="my-4">
-              <Flex gap={24} align="center">
+          <div className="flex flex-col h-full p-4 bg-gray-50">
+            {/* Top Bar */}
+            <Flex justify="space-between" align="center" className="responsive-toolbar mb-3">
+              <Flex wrap gap={12} align="center">
                 <Title level={4} className="m-0 pt-2">
                   Jobs
                 </Title>
                 <DraftJobsDatePicker
                   selectedDate={selectedDate}
                   setSelectedDate={setSelectedDate}
-                  draftJobDates={draftJobDates}
+                  draftJobDates={recentsJobDates}
                 />
               </Flex>
-              <Flex gap={8}>
+              <Flex wrap gap={8}>
                 <Link href="/plan" onClick={() => setCurrentTab("add-jobs")}>
                   <Button>Add Jobs</Button>
                 </Link>
@@ -162,7 +172,7 @@ const Recents = () => {
             </Flex>
 
             {/* Table with explicit height */}
-            <div className="flex-1 mb-2 mt-2">
+            <div className="flex-1 min-h-0 min-w-0 mb-2 mt-2">
               <BaseTable<Job>
                 columnDefs={columns}
                 rowData={draftJobs}
@@ -181,10 +191,11 @@ const Recents = () => {
             </div>
             <Drawer
               onClose={() => setEditJobData(null)}
-              title="Edit Job"
+              title={<EditJobTitle job={editJobData} />}
               open={editJobData?.id !== undefined}
-              size="large"
+              size={720}
               placement="right"
+              destroyOnHidden
             >
               <JobForm
                 onSubmit={() => setEditJobData(null)}

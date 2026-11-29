@@ -1,459 +1,197 @@
-import { useEffect } from "react";
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
 import dayjs from "dayjs";
-import {
-  Form,
-  Input,
-  Select,
-  DatePicker,
-  TimePicker,
-  Button,
-  message,
-  Flex,
-  Row,
-  Col,
-} from "antd";
+import { Alert, Button, Checkbox, Col, DatePicker, Empty, Flex, Form, Input, InputNumber, Row, Select, Spin, TimePicker, message } from "antd";
+import type { Rule } from "antd/es/form";
 import { PlusCircleOutlined } from "@ant-design/icons";
 import { Job } from "@/types/job.type";
-import { COUNTRY_CODES } from "@/constants/country";
-import AddressAutocomplete, {
-  AddressData,
-} from "@/components/AddressAutocomplete";
-import {
-  JOB_TYPES,
-  PAYMENT_STATUS_OPTIONS,
-  PRIORITY_OPTIONS,
-  RECURRENCE_OPTIONS,
-} from "./jobForm.constants";
-import {
-  validateTimeWindowStart,
-  validateTimeWindowEnd,
-  phoneNumberPattern,
-  validateJobDuration,
-} from "./jobs.validation";
+import type { CustomFieldDefinition } from "@/apis/custom-fields.api";
+import AddressAutocomplete, { AddressData } from "@/components/AddressAutocomplete";
+import { useFieldConfig } from "@/hooks/useFieldConfig";
 import { useJobsStore } from "@/store/jobs.store";
-import { filterCountryOptions } from "@/utils/jobs.utils";
 import { useTeamStore } from "@/store/team.store";
+import { useIndexStore } from "@/store/index.store";
+import { useDepotStore } from "@/store/depots.store";
+import { useLocationMappingStore } from "@/store/location-mapping.store";
+import { getJobPickupType } from "@/utils/jobPickupType.utils";
+import { ADDRESS_LOCATION_KEYS, SHUTTLE_ADDRESSES, buildJobFormPayload, buildJobFormPatch, getJobDisplayFields, getJobFieldControl, getJobInitialValues, getShuttleAddressValues, parseCoordinates } from "./jobForm.schema";
 
 interface JobFormProps {
   initialData?: Job | null;
-  onSubmit?: (job?: Job) => void;
+  onSubmit?: (job?: Job, jobs?: Job[]) => void | Promise<void>;
+  createJobs?: (payload: Record<string, unknown>) => Promise<Job | Job[]>;
+  onSubmittingChange?: (saving: boolean) => void;
+  defaultTemplate?: string;
+  defaultDate?: string | dayjs.Dayjs;
+  defaultJobType?: string;
 }
 
-const JobForm = ({ initialData = null, onSubmit }: JobFormProps) => {
+const GeoInput = ({ value, onChange }: { value?: unknown; onChange?: (value: string) => void }) => {
+  const point = typeof value === "object" ? parseCoordinates(value) : undefined;
+  return <Input value={point ? `${point.lat}, ${point.lng}` : String(value ?? "")}
+    placeholder="Latitude, longitude" onChange={event => onChange?.(event.target.value)} />;
+};
+
+const JobForm = ({ initialData = null, onSubmit, defaultTemplate, defaultDate, defaultJobType, createJobs, onSubmittingChange }: JobFormProps) => {
+  const [form] = Form.useForm();
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [messageApi, contextHolder] = message.useMessage();
   const { isLoading, createJobAction, updateJobAction } = useJobsStore();
   const { teams } = useTeamStore();
+  const { depots } = useDepotStore();
+  const { locationMappings } = useLocationMappingStore();
+  const activeJobTemplate = useIndexStore(state => state.activeJobTemplate);
+  const activeTemplate = initialData?.template_type || defaultTemplate || activeJobTemplate || "pickup_delivery_job";
+  const { customFields, loading, error, reloadConfigs } = useFieldConfig("job");
+  const fields = useMemo(() => getJobDisplayFields(customFields, activeTemplate, initialData?.job_type || defaultJobType), [customFields, activeTemplate, initialData?.job_type, defaultJobType]);
+  const addressLocations = useRef<Record<string, unknown>>({});
+  const initialPayload = useRef<Record<string, unknown>>({});
+  const date = dayjs.isDayjs(defaultDate) ? defaultDate.format("YYYY-MM-DD") : defaultDate;
+  const initialValues = useMemo(
+    () => getJobInitialValues(fields, initialData, { date, jobType: defaultJobType }),
+    [fields, initialData, date, defaultJobType],
+  );
+  const watchedPickupType = Form.useWatch("pickup_type", form);
+  const bookingType = getJobPickupType({ pickup_type: watchedPickupType || initialValues.pickup_type || initialValues.job_type || defaultJobType || getJobPickupType(initialData) || "one_way" } as Job);
+  const visibleFields = fields.filter(field => activeTemplate !== "worker_shuttle"
+    || !SHUTTLE_ADDRESSES.includes(field.field_key)
+    || bookingType === "round_trip" || (bookingType === "return_only" ? field.field_key.startsWith("return_") : field.field_key.startsWith("go_")));
 
-  const [form] = Form.useForm();
+  const predefinedLocations = useMemo(() => [
+    ...depots.filter(depot => typeof depot.location?.lat === "number" && typeof depot.location?.lng === "number").map(depot => ({
+      label: `Depot: ${depot.name}`,
+      addressData: { address_formatted: depot.address?.formatted_address || "", location: { lat: depot.location!.lat!, lng: depot.location!.lng! } },
+    })),
+    ...locationMappings.filter(location => typeof location.latitude === "number" && typeof location.longitude === "number").map(location => ({
+      label: `Location: ${location.name || location.address || ""}`,
+      addressData: { address_formatted: location.address || "", location: { lat: location.latitude!, lng: location.longitude! } },
+    })),
+  ], [depots, locationMappings]);
 
-  const onFinish = async (values: any) => {
-    // Transform the form values to match API requirements
-    const transformedValues: any = { ...values, id: initialData?.id };
+  useEffect(() => {
+    if (loading) return;
+    // Use Form's initial values so field remounts (including Strict Mode)
+    // restore the job data when preserve=false clears unregistered fields.
+    form.resetFields();
+    const detail = initialData?.worker_shuttle_detail || initialData?.pickup_delivery_detail;
+    const shuttleAddresses = getShuttleAddressValues(initialData);
+    addressLocations.current = Object.fromEntries(Object.entries(ADDRESS_LOCATION_KEYS).map(([key, locationKey]) => [
+      key, shuttleAddresses[locationKey] ?? (initialData as unknown as Record<string, unknown> | null)?.[locationKey] ?? detail?.[locationKey] ?? initialData?.custom_fields?.[locationKey],
+    ]));
+    initialPayload.current = buildJobFormPayload(fields, initialValues, activeTemplate, addressLocations.current);
+  }, [form, initialValues, initialData, loading, fields, activeTemplate]);
 
-    // 1. Transform scheduled_date: dayjs object -> local date string (YYYY-MM-DD)
-    if (values.scheduled_date) {
-      transformedValues.scheduled_date = dayjs(values.scheduled_date).format(
-        "YYYY-MM-DD",
-      );
-    }
-
-    // 2. Transform time windows: dayjs object -> local time string (HH:mm:ss)
-    if (values.time_window_start) {
-      transformedValues.time_window_start = dayjs(
-        values.time_window_start,
-      ).format("HH:mm");
-    }
-    if (values.time_window_end) {
-      transformedValues.time_window_end = dayjs(values.time_window_end).format(
-        "HH:mm",
-      );
-    }
-
-    // 3. Transform phone: object {countryCode, number} -> string phone_number
-    if (values.phone && values.phone.number) {
-      const { countryCode, number } = values.phone;
-      // Extract just the code part (e.g., "+1" from "🇺🇸 +1")
-      const codeOnly = countryCode.match(/\+\d+/)?.[0] || "";
-      transformedValues.phone_number = `${codeOnly}-${number}`;
-    }
-    // Remove phone object from payload regardless
-    delete transformedValues.phone;
-
+  const onFinish = async (values: Record<string, unknown>) => {
+    if (loading || error || !fields.length || submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    onSubmittingChange?.(true);
     try {
-      if (initialData?.id) {
-        const updatedJob = await updateJobAction(transformedValues);
-        messageApi.success("Job updated successfully");
-        form.resetFields();
-        onSubmit?.(updatedJob);
-      } else {
-        const newJob = await createJobAction(transformedValues);
-        messageApi.success("Job created successfully");
-        form.resetFields();
-        onSubmit?.(newJob);
+      const payload = buildJobFormPayload(fields, values, activeTemplate, addressLocations.current);
+      const changes = initialData?.id ? buildJobFormPatch(initialPayload.current, payload) : payload;
+      if (initialData?.id && !Object.keys(changes).length) {
+        await onSubmit?.(initialData);
+        return;
       }
-    } catch (e: any) {
-      const error = e;
-      console.error(error?.detail);
-      messageApi.error(error?.detail ?? "Something went wrong");
+      const job = initialData?.id
+        ? await updateJobAction({ ...changes, id: initialData.id } as Job)
+        : await (createJobs ? createJobs(payload) : createJobAction(payload));
+      const saved = (Array.isArray(job) ? job : [job]) as Job[];
+      await onSubmit?.(saved[0], saved);
+      if (!createJobs) messageApi.success(initialData ? "Job updated successfully" : `${saved.length} job(s) created successfully`);
+    } catch (failure: unknown) {
+      const detail = (failure as { detail?: unknown; response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+        ?? (failure as { detail?: unknown })?.detail;
+      const validation = Array.isArray(detail) ? detail.map(item => item.msg).filter(Boolean).join("; ") : undefined;
+      messageApi.error(typeof detail === "string" ? detail : validation || (failure instanceof Error ? failure.message : "Unable to save job. Check the configured fields and try again."));
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+      onSubmittingChange?.(false);
     }
   };
 
-  // Prefill form when initialData changes (for editing)
-  useEffect(() => {
-    if (initialData) {
-      const formValues: any = { ...initialData };
+  const addressSelected = (key: string, data: AddressData) => {
+    form.setFieldValue(key, data.address_formatted);
+    addressLocations.current[key] = data.location;
+    const locationKey = ADDRESS_LOCATION_KEYS[key];
+    if (fields.some(field => field.field_key === locationKey)) form.setFieldValue(locationKey, data.location);
+  };
 
-      // 1. Transform scheduled_date: string (YYYY-MM-DD) -> dayjs object
-      if (formValues.scheduled_date) {
-        formValues.scheduled_date = dayjs(formValues.scheduled_date);
-      }
-
-      // 2. Transform time windows: string (HH:mm) -> dayjs object
-      if (formValues.time_window_start) {
-        formValues.time_window_start = dayjs(
-          formValues.time_window_start,
-          "HH:mm",
-        );
-      }
-      if (formValues.time_window_end) {
-        formValues.time_window_end = dayjs(formValues.time_window_end, "HH:mm");
-      }
-
-      // 3. Transform phone_number: string "+1-298372138" -> object {countryCode, number}
-      if (formValues.phone_number) {
-        const [code, number] = formValues.phone_number.split("-");
-        // Find the country with matching code to get flag
-        const country = COUNTRY_CODES.find((c) => c.code === code);
-        formValues.phone = {
-          countryCode: country ? `${country.flag} ${code}` : `🇺🇸 ${code}`,
-          number: number,
-        };
-        delete formValues.phone_number;
-      }
-
-      // Set all form fields with the transformed values
-      form.setFieldsValue(formValues);
+  const renderControl = (field: CustomFieldDefinition) => {
+    const key = field.field_key;
+    const placeholder = `Enter ${field.label}`;
+    switch (getJobFieldControl(field)) {
+      case "select":
+        return <Select allowClear placeholder={`Select ${field.label}`} options={
+          key === "assigned_to" && field.options == null
+            ? teams.map(team => ({ value: team.id, label: team.name }))
+            : (field.options || []).map(value => ({ value, label: key === "pickup_type"
+              ? String(value).replace(/_/g, " ").replace(/\b\w/g, character => character.toUpperCase())
+              : String(value) }))
+        } />;
+      case "boolean":
+        return <Checkbox>{field.description || field.label}</Checkbox>;
+      case "number":
+        return <InputNumber className="w-full" placeholder={placeholder} />;
+      case "date":
+        return <DatePicker format="DD-MM-YYYY" className="w-full" />;
+      case "time":
+        return <TimePicker format="HH:mm" needConfirm={false} className="w-full" />;
+      case "time_range":
+        return <TimePicker.RangePicker format="HH:mm" needConfirm={false} className="w-full" />;
+      case "geo":
+        return <GeoInput />;
+      case "address":
+        return <AddressAutocomplete placeholder={`Search ${field.label}`} predefinedOptions={predefinedLocations}
+          onChange={() => { addressLocations.current[key] = null; }}
+          onSelect={data => addressSelected(key, data)} />;
+      default:
+        return ["notes", "additional_notes", "pod_notes", "customer_preferences"].includes(key)
+          ? <Input.TextArea rows={3} placeholder={placeholder} />
+          : <Input placeholder={placeholder} />;
     }
-  }, [initialData]);
+  };
 
-  return (
-    <Flex vertical style={{ height: "100%", overflow: "hidden" }}>
-      {contextHolder}
-
-      {/* Scrollable Form Area */}
-      <Flex
-        vertical
-        style={{
-          width: "100%",
-          flex: 1,
-          overflowY: "auto",
-          overflowX: "hidden",
-          padding: "0 8px",
-        }}
-        className="custom-scrollbar"
-      >
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={onFinish}
-          initialValues={{
-            scheduled_date: dayjs(),
-            priority_level: "medium",
-            recurrence_type: "one_time",
-            payment_status: "paid",
-            job_type: "pickup",
-            service_duration: 5,
-          }}
-        >
-          {/* Date and Job Type */}
+  return <Flex vertical style={{ height: "100%", overflow: "hidden" }}>
+    {contextHolder}
+    <div className="custom-scrollbar" style={{ flex: 1, overflowY: "auto", overflowX: "hidden", padding: "0 8px" }}>
+      {loading ? <div className="flex justify-center py-12"><Spin /></div>
+        : error ? <Alert type="error" showIcon title={error} action={<Button onClick={() => void reloadConfigs()}>Retry</Button>} />
+        : fields.length === 0 ? <Empty description="No job fields are enabled for dispatch. Configure them in Custom Fields settings." />
+        : <Form disabled={submitting} form={form} initialValues={initialValues} layout="vertical" onFinish={onFinish} preserve={false}>
           <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item
-                label="Date"
-                name="scheduled_date"
-                rules={[{ required: true, message: "Date is required" }]}
-              >
-                <DatePicker format="DD-MM-YYYY" className="w-full" />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item
-                label="Job Type"
-                name="job_type"
-                rules={[{ required: true, message: "Type is required" }]}
-              >
-                <Select placeholder="Select" options={JOB_TYPES} />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          {/* Priority and Assign Drivers */}
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item label="Priority" name="priority_level">
-                <Select placeholder="Select" options={PRIORITY_OPTIONS} />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="Assign Drivers" name="assigned_to">
-                <Select placeholder="Select" allowClear>
-                  {teams.map((team) => (
-                    <Select.Option key={team.id} value={team.id}>
-                      {team.name}
-                    </Select.Option>
-                  ))}
-                </Select>
-              </Form.Item>
-            </Col>
-          </Row>
-
-          {/* Address */}
-          <Form.Item
-            label="Address"
-            name="address_formatted"
-            rules={[{ required: true, message: "Address is required" }]}
-          >
-            <AddressAutocomplete
-              value={form.getFieldValue("address_formatted")}
-              placeholder="Type to search address"
-              onChange={(value: string) => {
-                // Always clear form fields when user is typing
-                // Fields will only be set when user selects from dropdown
-                form.setFieldsValue({
-                  address_formatted: undefined,
-                  location: undefined,
-                });
-              }}
-              onSelect={(addressData: AddressData) => {
-                // Update form with location data only when user selects from dropdown
-                form.setFieldsValue({
-                  address_formatted: addressData.address_formatted,
-                  location: addressData.location,
-                });
-              }}
-            />
-          </Form.Item>
-
-          {/* Lat / Lng */}
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item
-                label="Latitude"
-                name={["location", "lat"]}
-                rules={[
-                  {
-                    validator: (_, value) =>
-                      value === undefined ||
-                      value === null ||
-                      value === "" ||
-                      (!isNaN(Number(value)) &&
-                        Number(value) >= -90 &&
-                        Number(value) <= 90)
-                        ? Promise.resolve()
-                        : Promise.reject("Enter a valid latitude (-90 to 90)"),
-                  },
-                ]}
-              >
-                <Input type="number" placeholder="e.g. 37.7749" step="any" />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item
-                label="Longitude"
-                name={["location", "lng"]}
-                rules={[
-                  {
-                    validator: (_, value) =>
-                      value === undefined ||
-                      value === null ||
-                      value === "" ||
-                      (!isNaN(Number(value)) &&
-                        Number(value) >= -180 &&
-                        Number(value) <= 180)
-                        ? Promise.resolve()
-                        : Promise.reject(
-                            "Enter a valid longitude (-180 to 180)",
-                          ),
-                  },
-                ]}
-              >
-                <Input type="number" placeholder="e.g. -122.4194" step="any" />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          {/* Phone Number */}
-          <Form.Item label="Phone Number">
-            <Row gutter={8}>
-              <Col span={8}>
-                <Form.Item
-                  name={["phone", "countryCode"]}
-                  noStyle
-                  initialValue={`🇺🇸 +1`}
-                >
-                  <Select
-                    showSearch
-                    className="w-full"
-                    filterOption={filterCountryOptions}
-                  >
-                    {COUNTRY_CODES.map((item) => (
-                      <Select.Option
-                        key={`${item.country}-${item.code}`}
-                        value={`${item.flag} ${item.code}`}
-                      >
-                        {item.flag} {item.code} &nbsp; {item.name}
-                      </Select.Option>
-                    ))}
-                  </Select>
+            {visibleFields.map(configuredField => {
+              const physicalDirection = bookingType === "round_trip" ? initialData?.job_type || defaultJobType : bookingType;
+              const field = activeTemplate === "worker_shuttle" && ["pick_up_address", "drop_off_address"].includes(configuredField.field_key)
+                ? { ...configuredField, label: `${physicalDirection === "return_only" ? "Return" : "Go"} ${configuredField.field_key === "pick_up_address" ? "pickup" : "dropoff"} address` }
+                : configuredField;
+              const control = getJobFieldControl(field);
+              const required = field.is_required || (activeTemplate === "worker_shuttle" && SHUTTLE_ADDRESSES.includes(field.field_key));
+              const rules: Rule[] = [{ required, message: `${field.label} is required`,
+                ...(control === "boolean" ? { type: "boolean" as const } : {}) }];
+              if (control === "geo") rules.push({ validator: (_, value) =>
+                value === undefined || value === null || value === "" || parseCoordinates(value)
+                  ? Promise.resolve() : Promise.reject(new Error("Enter a valid latitude, longitude")) });
+              return <Col key={field.id} xs={24} sm={control === "address" || control === "geo" ? 24 : 12}>
+                <Form.Item name={field.field_key} label={field.label} rules={rules}
+                  required={required} tooltip={field.description || undefined}
+                  preserve={activeTemplate === "worker_shuttle" && SHUTTLE_ADDRESSES.includes(field.field_key)}
+                  valuePropName={control === "boolean" ? "checked" : "value"}>
+                  {renderControl(field)}
                 </Form.Item>
-              </Col>
-              <Col span={16}>
-                <Form.Item name={["phone", "number"]} noStyle>
-                  <Input
-                    type="number"
-                    placeholder="8023456789"
-                    maxLength={15}
-                  />
-                </Form.Item>
-              </Col>
-            </Row>
-          </Form.Item>
-
-          {/* First Name and Last Name */}
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item label="First Name" name="first_name">
-                <Input placeholder="First Name" />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="Last Name" name="last_name">
-                <Input placeholder="Last Name" />
-              </Form.Item>
-            </Col>
+              </Col>;
+            })}
           </Row>
-
-          {/* Email and Business Name */}
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item label="Email" name="email">
-                <Input type="email" placeholder="Email" />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="Business Name" name="business_name">
-                <Input placeholder="Business Name" />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          {/* Time From, To, and Duration */}
-          <Row gutter={16}>
-            <Col span={8}>
-              <Form.Item
-                label="From"
-                name="time_window_start"
-                rules={[validateTimeWindowStart(form)]}
-              >
-                <TimePicker
-                  className="w-full"
-                  format="HH:mm"
-                  onChange={() => {
-                    // Trigger validation on end time when start time changes
-                    form.validateFields(["time_window_end"]);
-                  }}
-                />
-              </Form.Item>
-            </Col>
-            <Col span={8}>
-              <Form.Item
-                label="To"
-                name="time_window_end"
-                rules={[validateTimeWindowEnd(form)]}
-              >
-                <TimePicker
-                  className="w-full"
-                  format="HH:mm"
-                  onChange={() => {
-                    // Trigger validation on start time when end time changes
-                    form.validateFields(["time_window_start"]);
-                  }}
-                />
-              </Form.Item>
-            </Col>
-            <Col span={8}>
-              <Form.Item
-                label="Job Duration"
-                name="service_duration"
-                rules={[validateJobDuration()]}
-              >
-                <Input
-                  type="number"
-                  placeholder="Enter duration"
-                  className="w-full"
-                  addonAfter="mins"
-                  max={540}
-                  min={0}
-                />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          {/* Customer Preferences */}
-          <Form.Item label="Customer Preferences" name="customer_preferences">
-            <Input.TextArea rows={3} placeholder="Type" />
-          </Form.Item>
-
-          {/* Notes */}
-          <Form.Item label="Notes" name="additional_notes">
-            <Input.TextArea rows={3} placeholder="Type" />
-          </Form.Item>
-
-          {/* Single/Recurring and Payment Status */}
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item label="Single or Recurring" name="recurrence_type">
-                <Select placeholder="Select" options={RECURRENCE_OPTIONS} />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="Paid/Unpaid" name="payment_status">
-                <Select placeholder="Select" options={PAYMENT_STATUS_OPTIONS} />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          {/* File Attachment */}
-          {/* <Form.Item label="Attach Files" name="files">
-            <Upload.Dragger multiple>
-              <Space direction="horizontal" align="center">
-                <PlusOutlined />
-                <Text>Attach Files</Text>
-              </Space>
-            </Upload.Dragger>
-          </Form.Item> */}
-        </Form>
-      </Flex>
-
-      {/* Fixed Button at Bottom */}
-      <Flex
-        style={{
-          paddingTop: "12px",
-        }}
-      >
-        <Button
-          type="primary"
-          htmlType="submit"
-          loading={isLoading}
-          block
-          icon={<PlusCircleOutlined />}
-          onClick={() => form.submit()}
-        >
-          {initialData ? "Update" : "Add"}
-        </Button>
-      </Flex>
-    </Flex>
-  );
+        </Form>}
+    </div>
+    <Button type="primary" block icon={<PlusCircleOutlined />} loading={isLoading || submitting}
+      disabled={loading || Boolean(error) || fields.length === 0} style={{ marginTop: 12 }} onClick={() => form.submit()}>
+      {initialData ? "Update" : "Add"}
+    </Button>
+  </Flex>;
 };
 
 export default JobForm;

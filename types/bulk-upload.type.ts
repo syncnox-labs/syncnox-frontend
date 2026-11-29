@@ -28,7 +28,9 @@ export interface GeocodedRow {
   geocode_result: GeocodeResult;
   is_duplicate: boolean;
   validation_errors: string[];
+  duplicate_message?: string | null;
 }
+
 
 export interface BulkGeocodeResponse {
   data: GeocodedRow[];
@@ -42,6 +44,14 @@ export interface BulkGeocodeRequest {
   column_mapping: Record<string, string>;
   data: Record<string, any>[];
   scheduled_date?: string;
+}
+
+/** Response from /jobs/bulk/resolve-row — resolver output only, no row text. */
+export interface BulkResolveRowResponse {
+  resolved_fields: Record<string, any>;
+  geocode_result: GeocodeResult;
+  warnings: string[];
+  location_errors?: string[];
 }
 
 export interface JobCreate {

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Form, Button, Flex, Menu, message } from "antd";
 import { PlusCircleOutlined } from "@ant-design/icons";
 import { Team } from "@/types/team.type";
@@ -8,28 +8,36 @@ import {
   MenuKey,
   TeamMemberFormProps,
 } from "./teamMemberForm.types";
+
 import { transformFormToApi, transformApiToForm } from "./teamMemberForm.utils";
 import { useTeamStore } from "@/store/team.store";
 import { useDepotStore } from "@/store/depots.store";
 import { saveDriverZones } from "@/apis/team.api";
+import { isTextInput } from "@/utils/form.utils";
 import BasicInformation from "./BasicInformation";
 import SkillsAndCost from "./SkillsAndCost";
 import MobileAppSection from "./MobileAppSection";
 import ServiceZonesSection from "./ServiceZonesSection";
+import { AutoSaveSource, useQueuedAutoSave } from "@/hooks/useQueuedAutoSave";
 
 const TeamMemberForm = ({
   initialData = null,
   onSubmit,
+  isInline = false,
+  showSubmitButton = false,
 }: TeamMemberFormProps) => {
   const [messageApi, contextHolder] = message.useMessage();
   const { createTeamAction, updateTeamAction, isLoading } = useTeamStore();
   const { depots } = useDepotStore();
+  // This keyed editor owns its form. A pending unmount save must never read
+  // fields populated by the next selected team member.
   const [form] = Form.useForm();
+
   const [activeSection, setActiveSection] = useState<MenuKey>("basic");
   const [zones, setZones] = useState<any[]>([]);
   const [skills, setSkills] = useState<string[]>([]);
   const [skillInput, setSkillInput] = useState("");
-  const [scheduleBreak, setScheduleBreak] = useState(false);
+  const [scheduleBreak, setScheduleBreak] = useState(true);
   const [roleType, setRoleType] = useState<string>("driver");
   const [startLocationSameAsDepot, setStartLocationSameAsDepot] =
     useState(true);
@@ -39,10 +47,30 @@ const TeamMemberForm = ({
     undefined
   );
   const [endDepotId, setEndDepotId] = useState<number | undefined>(undefined);
+  const latestAuxValuesRef = useRef({
+    zones: [] as any[],
+    skills: [] as string[],
+    scheduleBreak: true,
+    startLocationSameAsDepot: true,
+    endLocationSameAsDepot: true,
+    startDepotId: undefined as number | undefined,
+    endDepotId: undefined as number | undefined,
+  });
+
+  // Auto-save ref
+  const isPrefillingRef = useRef<boolean>(true);
+  const prevInitialDataIdRef = useRef<number | null>(null);
+  const locationsInitializedRef = useRef(false);
+  const triggerAutoSave = () => {
+    if (!initialData?.id || isPrefillingRef.current) return;
+    scheduleAutoSave();
+  };
 
   // Initialize depot IDs when depots are loaded
   useEffect(() => {
     if (depots.length > 0 && !startDepotId && !endDepotId && !initialData) {
+      latestAuxValuesRef.current.startDepotId = depots[0].id;
+      latestAuxValuesRef.current.endDepotId = depots[0].id;
       setStartDepotId(depots[0].id);
       setEndDepotId(depots[0].id);
     }
@@ -57,20 +85,31 @@ const TeamMemberForm = ({
         setActiveSection("basic");
       }
     }
+    
+    triggerAutoSave();
   };
 
-  const onFinish = async (values: any) => {
-    const startDepot = depots.find((d) => d.id === startDepotId);
-    const endDepot = depots.find((d) => d.id === endDepotId);
+  const handleBlurCapture = (e: React.FocusEvent) => {
+    // Trigger auto-save when focus leaves a text input
+    if (isTextInput(e.target as Element)) {
+      triggerAutoSave();
+    }
+  };
+
+  const persistTeamMember = async (source: AutoSaveSource) => {
+    const values = await form.validateFields();
+    const latestAuxValues = latestAuxValuesRef.current;
+    const startDepot = depots.find((d) => d.id === latestAuxValues.startDepotId);
+    const endDepot = depots.find((d) => d.id === latestAuxValues.endDepotId);
 
     const transformedValues = transformFormToApi(
       values,
-      skills,
-      scheduleBreak,
+      latestAuxValues.skills,
+      latestAuxValues.scheduleBreak,
       initialData,
       {
-        startLocationSameAsDepot,
-        endLocationSameAsDepot,
+        startLocationSameAsDepot: latestAuxValues.startLocationSameAsDepot,
+        endLocationSameAsDepot: latestAuxValues.endLocationSameAsDepot,
         startDepot,
         endDepot,
       }
@@ -79,17 +118,18 @@ const TeamMemberForm = ({
     try {
       if (initialData?.id) {
         await updateTeamAction(transformedValues);
-        if (roleType === "driver") {
+        if (values.role_type === "driver") {
           try {
-            await saveDriverZones(initialData.id, zones);
+            await saveDriverZones(initialData.id, latestAuxValues.zones);
           } catch (zoneError) {
             console.error("Failed to save service zones:", zoneError);
             messageApi.error("Failed to save service zones");
           }
         }
-        messageApi.success("Team member updated successfully");
-        form.resetFields();
-        onSubmit?.();
+        if (source === "manual") {
+          messageApi.success("Team member saved successfully");
+          onSubmit?.();
+        }
       } else {
         await createTeamAction(transformedValues);
         messageApi.success("Team member created successfully");
@@ -98,15 +138,62 @@ const TeamMemberForm = ({
       }
     } catch (e: any) {
       const error = e;
-      console.error(error?.detail);
-      messageApi.error(error?.detail ?? "Something went wrong");
+      console.error(error?.detail || error);
+      
+      let errorMessage = "Something went wrong";
+      if (Array.isArray(error?.detail)) {
+        errorMessage = error.detail.map((err: any) => {
+          if (err.msg?.includes("not a valid email address")) {
+            return "Email address is not valid";
+          }
+          return err.msg;
+        }).join(", ");
+      } else if (typeof error?.detail === "string") {
+        errorMessage = error.detail;
+      }
+      
+      messageApi.error(errorMessage);
+      throw e;
+    }
+  };
+
+  const { scheduleAutoSave, saveNow } = useQueuedAutoSave({
+    enabled: Boolean(initialData?.id),
+    save: persistTeamMember,
+  });
+
+  const onFinish = async () => {
+    try {
+      if (initialData?.id) {
+        await saveNow();
+      } else {
+        await persistTeamMember("manual");
+      }
+    } catch {
+      // The persistence function already displays the actionable error.
     }
   };
 
   // Prefill form when initialData changes (for editing)
   useEffect(() => {
+    if (
+      initialData?.id &&
+      initialData.id === prevInitialDataIdRef.current &&
+      (locationsInitializedRef.current || depots.length === 0)
+    ) {
+      return; // Already initialized for this team member, ignore background refetches to prevent overwriting user input
+    }
+
     if (initialData) {
+      const isNewTeamMember = initialData.id !== prevInitialDataIdRef.current;
+      prevInitialDataIdRef.current = initialData.id;
+      isPrefillingRef.current = true;
       const formValues = transformApiToForm(initialData);
+
+      // Clear omitted/null fields when initializing a different member.
+      if (isNewTeamMember) {
+        form.resetFields();
+      }
 
       // Set role type
       if (initialData.role_type) {
@@ -119,43 +206,31 @@ const TeamMemberForm = ({
       }
 
       // Set schedule break flag
-      if (initialData.break_time_start) {
-        setScheduleBreak(true);
-      }
+      setScheduleBreak(Boolean(initialData.break_time_start));
 
-      // Check if start/end location matches any depot
-      let matchingStartDepot = depots[0];
-      let matchingEndDepot = depots[0];
+      // Missing locations must stay empty. Only mark "same as depot" when the
+      // imported address actually matches a depot; previously NULL addresses
+      // incorrectly fell back to depots[0].
+      const normalizeAddress = (value?: string | null) =>
+        value?.trim().toLocaleLowerCase() || "";
+      const startAddress = normalizeAddress(initialData.start_address);
+      const endAddress = normalizeAddress(initialData.end_address);
+      const matchingStartDepot = startAddress
+        ? depots.find(
+            (depot) =>
+              normalizeAddress(depot.address?.formatted_address) === startAddress
+          )
+        : undefined;
+      const matchingEndDepot = endAddress
+        ? depots.find(
+            (depot) =>
+              normalizeAddress(depot.address?.formatted_address) === endAddress
+          )
+        : undefined;
 
-      if (initialData.start_address) {
-        const found = depots.find(
-          (d) => d.address?.formatted_address === initialData.start_address
-        );
-        if (found) {
-          matchingStartDepot = found;
-        }
-      }
-
-      const isStartSameAsDepot =
-        !initialData.start_address ||
-        (!!matchingStartDepot &&
-          initialData.start_address ===
-            matchingStartDepot.address?.formatted_address);
-
-      if (initialData.end_address) {
-        const found = depots.find(
-          (d) => d.address?.formatted_address === initialData.end_address
-        );
-        if (found) {
-          matchingEndDepot = found;
-        }
-      }
-
-      const isEndSameAsDepot =
-        !initialData.end_address ||
-        (!!matchingEndDepot &&
-          initialData.end_address ===
-            matchingEndDepot.address?.formatted_address);
+      const isStartSameAsDepot = Boolean(matchingStartDepot);
+      const isEndSameAsDepot = Boolean(matchingEndDepot);
+      locationsInitializedRef.current = depots.length > 0;
 
       setStartLocationSameAsDepot(isStartSameAsDepot);
       setEndLocationSameAsDepot(isEndSameAsDepot);
@@ -167,29 +242,73 @@ const TeamMemberForm = ({
         setEndDepotId(matchingEndDepot.id);
       }
 
-      form.setFieldsValue(formValues);
+      latestAuxValuesRef.current = {
+        ...latestAuxValuesRef.current,
+        skills: Array.isArray(initialData.skills) ? initialData.skills : [],
+        scheduleBreak: Boolean(initialData.break_time_start),
+        startLocationSameAsDepot: isStartSameAsDepot,
+        endLocationSameAsDepot: isEndSameAsDepot,
+        startDepotId: matchingStartDepot?.id,
+        endDepotId: matchingEndDepot?.id,
+      };
+
+      form.setFieldsValue({
+        ...formValues,
+        start_address: initialData.start_address ?? null,
+        start_location: initialData.start_location ?? null,
+        end_address: initialData.end_address ?? null,
+        end_location: initialData.end_location ?? null,
+      });
+      setTimeout(() => {
+        isPrefillingRef.current = false;
+      }, 500);
     }
   }, [initialData, form, depots]);
 
+  const handleStartLocationSameAsDepotChange = (checked: boolean) => {
+    latestAuxValuesRef.current.startLocationSameAsDepot = checked;
+    setStartLocationSameAsDepot(checked);
+    if (checked && depots.length > 0) {
+      latestAuxValuesRef.current.startDepotId = depots[0].id;
+      setStartDepotId(depots[0].id);
+    }
+    triggerAutoSave();
+  };
+
+  const handleEndLocationSameAsDepotChange = (checked: boolean) => {
+    latestAuxValuesRef.current.endLocationSameAsDepot = checked;
+    setEndLocationSameAsDepot(checked);
+    if (checked && depots.length > 0) {
+      latestAuxValuesRef.current.endDepotId = depots[0].id;
+      setEndDepotId(depots[0].id);
+    }
+    triggerAutoSave();
+  };
+
   const handleAddSkill = () => {
     if (skillInput.trim() && !skills.includes(skillInput.trim())) {
-      setSkills([...skills, skillInput.trim()]);
+      const updatedSkills = [...skills, skillInput.trim()];
+      latestAuxValuesRef.current.skills = updatedSkills;
+      setSkills(updatedSkills);
       setSkillInput("");
+      triggerAutoSave();
     }
   };
 
   const handleRemoveSkill = (skillToRemove: string) => {
-    setSkills(skills.filter((skill) => skill !== skillToRemove));
+    const updatedSkills = skills.filter((skill) => skill !== skillToRemove);
+    latestAuxValuesRef.current.skills = updatedSkills;
+    setSkills(updatedSkills);
+    triggerAutoSave();
   };
 
   const isDriver = roleType === "driver";
 
-  // Filter menu items based on role - only show Basic Information for non-drivers, and show Mobile App section only in edit mode
   const menuItems = [
     { key: "basic", label: "Basic Information" },
     { key: "skillsAndCost", label: "Costs & Skills (Optional)" },
-    ...(initialData ? [{ key: "serviceZones", label: "Service Areas" }] : []),
-    ...(initialData ? [{ key: "mobileApp", label: "Mobile App" }] : []),
+    { key: "serviceZones", label: "Service Areas" },
+    { key: "mobileApp", label: "Mobile App" },
   ];
 
   const filteredMenuItems = isDriver
@@ -197,37 +316,39 @@ const TeamMemberForm = ({
     : menuItems.filter((item) => item.key === "basic");
 
   return (
-    <Flex style={{ height: "100%", overflow: "hidden" }}>
+    <Flex vertical className="responsive-entity-form" style={{ height: isInline ? "auto" : "100%", overflow: isInline ? "visible" : "hidden" }}>
       {contextHolder}
 
       {/* Left Sidebar Menu - always show but filter items based on role */}
+      <label className="entity-section-select">
+        Section
+        <select aria-label="Form section" value={activeSection} onChange={event => setActiveSection(event.target.value as MenuKey)}>
+          {filteredMenuItems.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+        </select>
+      </label>
       <div
-        style={{
-          width: "200px",
-          borderRight: "1px solid #f0f0f0",
-          paddingRight: "8px",
-          paddingTop: "12px",
-        }}
+        className="entity-form-nav"
+        style={{ boxShadow: "inset 0 -2px 0 #DCDFE4", marginBottom: 16, flexShrink: 0 }}
       >
         <Menu
-          mode="inline"
+          mode="horizontal"
+          disabledOverflow
           selectedKeys={[activeSection]}
           onClick={({ key }) => setActiveSection(key as MenuKey)}
           items={filteredMenuItems}
-          style={{
-            border: "none",
-            fontSize: "14px",
-          }}
+          style={{ border: "none", fontSize: "14px", background: "transparent", lineHeight: "34px" }}
         />
       </div>
 
       {/* Right Content Area */}
       <Flex
         vertical
+        className="entity-form-content"
         style={{
           flex: 1,
-          overflow: "hidden",
-          paddingLeft: "12px",
+          overflow: isInline ? "visible" : "hidden",
+          paddingLeft: 0,
+          minHeight: 0,
         }}
       >
         {/* Scrollable Form Area */}
@@ -235,18 +356,21 @@ const TeamMemberForm = ({
           vertical
           style={{
             flex: 1,
-            overflowY: "auto",
+            overflowY: isInline ? "visible" : "auto",
             overflowX: "hidden",
             paddingRight: "8px",
           }}
           className="custom-scrollbar"
         >
           <Form
+            id={initialData?.id ? `team-member-${initialData.id}` : undefined}
             form={form}
             layout="vertical"
             onFinish={onFinish}
             onValuesChange={onValuesChange}
+            onBlurCapture={handleBlurCapture}
             initialValues={INITIAL_FORM_VALUES}
+            autoComplete="off"
           >
             {isDriver ? (
               <>
@@ -257,20 +381,31 @@ const TeamMemberForm = ({
                   }}
                 >
                   <BasicInformation
+                    onCodeChange={triggerAutoSave}
                     form={form}
                     scheduleBreak={scheduleBreak}
-                    onScheduleBreakChange={setScheduleBreak}
+                    onScheduleBreakChange={(val) => {
+                      latestAuxValuesRef.current.scheduleBreak = val;
+                      setScheduleBreak(val);
+                      triggerAutoSave();
+                    }}
                     isDriver={isDriver}
                     startLocationSameAsDepot={startLocationSameAsDepot}
-                    onStartLocationSameAsDepotChange={
-                      setStartLocationSameAsDepot
-                    }
+                    onStartLocationSameAsDepotChange={handleStartLocationSameAsDepotChange}
                     endLocationSameAsDepot={endLocationSameAsDepot}
-                    onEndLocationSameAsDepotChange={setEndLocationSameAsDepot}
+                    onEndLocationSameAsDepotChange={handleEndLocationSameAsDepotChange}
                     startDepotId={startDepotId}
-                    setStartDepotId={setStartDepotId}
+                    setStartDepotId={(val) => {
+                      latestAuxValuesRef.current.startDepotId = val;
+                      setStartDepotId(val);
+                      triggerAutoSave();
+                    }}
                     endDepotId={endDepotId}
-                    setEndDepotId={setEndDepotId}
+                    setEndDepotId={(val) => {
+                      latestAuxValuesRef.current.endDepotId = val;
+                      setEndDepotId(val);
+                      triggerAutoSave();
+                    }}
                   />
                 </div>
 
@@ -289,68 +424,85 @@ const TeamMemberForm = ({
                   />
                 </div>
 
-                {initialData && (
-                  <div
-                    style={{
-                      display:
-                        activeSection === "serviceZones" ? "block" : "none",
+                <div
+                  style={{
+                    display:
+                      activeSection === "serviceZones" ? "block" : "none",
+                  }}
+                >
+                  <ServiceZonesSection
+                    driverId={initialData?.id}
+                    zones={zones}
+                    onZonesChange={(newZones, isUserEdit = true) => {
+                      latestAuxValuesRef.current.zones = newZones;
+                      setZones(newZones);
+                      if (isUserEdit) {
+                        triggerAutoSave();
+                      }
                     }}
-                  >
-                    <ServiceZonesSection
-                      driverId={initialData.id}
-                      zones={zones}
-                      onZonesChange={setZones}
-                    />
-                  </div>
-                )}
+                  />
+                </div>
 
-                {initialData && (
-                  <div
-                    style={{
-                      display:
-                        activeSection === "mobileApp" ? "block" : "none",
-                    }}
-                  >
-                    <MobileAppSection
-                      driverId={initialData.id}
-                      initialActivationCode={initialData.activation_code}
-                    />
-                  </div>
-                )}
+                <div
+                  style={{
+                    display:
+                      activeSection === "mobileApp" ? "block" : "none",
+                  }}
+                >
+                  <MobileAppSection
+                    driverId={initialData?.id}
+                    initialActivationCode={initialData?.activation_code}
+                  />
+                </div>
               </>
             ) : (
               // For non-driver roles, show only basic information (first 5 fields)
               <BasicInformation
+                    onCodeChange={triggerAutoSave}
                 form={form}
                 scheduleBreak={scheduleBreak}
-                onScheduleBreakChange={setScheduleBreak}
+                onScheduleBreakChange={(val) => {
+                  latestAuxValuesRef.current.scheduleBreak = val;
+                  setScheduleBreak(val);
+                  triggerAutoSave();
+                }}
                 isDriver={isDriver}
                 startLocationSameAsDepot={startLocationSameAsDepot}
-                onStartLocationSameAsDepotChange={setStartLocationSameAsDepot}
+                onStartLocationSameAsDepotChange={handleStartLocationSameAsDepotChange}
                 endLocationSameAsDepot={endLocationSameAsDepot}
-                onEndLocationSameAsDepotChange={setEndLocationSameAsDepot}
+                onEndLocationSameAsDepotChange={handleEndLocationSameAsDepotChange}
                 startDepotId={startDepotId}
-                setStartDepotId={setStartDepotId}
+                setStartDepotId={(val) => {
+                  latestAuxValuesRef.current.startDepotId = val;
+                  setStartDepotId(val);
+                  triggerAutoSave();
+                }}
                 endDepotId={endDepotId}
-                setEndDepotId={setEndDepotId}
+                setEndDepotId={(val) => {
+                  latestAuxValuesRef.current.endDepotId = val;
+                  setEndDepotId(val);
+                  triggerAutoSave();
+                }}
               />
             )}
           </Form>
         </Flex>
 
         {/* Fixed Button at Bottom */}
-        <Flex style={{ paddingTop: "12px" }}>
-          <Button
-            loading={isLoading}
-            type="primary"
-            htmlType="submit"
-            block
-            icon={<PlusCircleOutlined />}
-            onClick={() => form.submit()}
-          >
-            {initialData ? "Update" : "Add"}
-          </Button>
-        </Flex>
+        {(!isInline || showSubmitButton) && (
+          <Flex style={{ paddingTop: "12px" }}>
+            <Button
+              loading={isLoading}
+              type="primary"
+              htmlType="submit"
+              block
+              icon={<PlusCircleOutlined />}
+              onClick={() => form.submit()}
+            >
+              {initialData ? "Save" : "Add Driver"}
+            </Button>
+          </Flex>
+        )}
       </Flex>
     </Flex>
   );

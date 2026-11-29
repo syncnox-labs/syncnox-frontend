@@ -1,15 +1,37 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
-import { Job, JobStatus } from "@/types/job.type";
+import { Job, JobStatus, FetchJobsParams } from "@/types/job.type";
+import dayjs from "dayjs";
 import {
   fetchJobs,
+  fetchJobsCalendar,
   createJob,
   updateJob,
   deleteJob as deleteJobApi,
   deleteJobsBulk,
 } from "@/apis/jobs.api";
 import { findClosestDateToToday } from "@/utils/date.utils";
+import { refreshRoutesAfterDeletion } from "@/utils/refreshRoutesAfterDeletion.utils";
+
+// Legacy consumers may still request a complete history; the Jobs screen uses its scoped loader.
+async function fetchAllJobPages(
+  params: Pick<FetchJobsParams, "status" | "date"> = {},
+): Promise<Job[]> {
+  const jobs: Job[] = [];
+  const limit = 1000;
+  let page: Job[];
+  do {
+    page = await fetchJobs({ ...params, skip: jobs.length, limit });
+    jobs.push(...page);
+  } while (page.length === limit);
+  return jobs;
+}
+
+type JobsListStatus = JobStatus | "all";
+export const UNSCHEDULED_JOBS_DATE = "unscheduled";
+let jobsListGeneration = 0;
+let jobsListPending: { key: string; generation: number; promise: Promise<void> } | null = null;
 
 interface JobsState {
   // Data
@@ -19,23 +41,31 @@ interface JobsState {
   allJobs: Job[];
   draftJobDates: string[];
   selectedDate: string | null;
+  jobsListActive: boolean;
+  jobsListStatus: JobsListStatus;
+  jobsListDate: string | null;
+  unscheduledJobsCount: number;
 
   isLoading: boolean;
   error: string | null;
 
   // Actions
   initializeJobs: () => Promise<void>;
+  startJobsList: () => Promise<void>;
+  stopJobsList: () => void;
+  loadJobsList: (date: string, status: JobsListStatus, chooseClosest?: boolean, force?: boolean) => Promise<void>;
   fetchJobsByStatus: (status: JobStatus) => Promise<void>;
   fetchAllJobs: () => Promise<void>;
   setSelectedDate: (date: string | null) => void;
-  createJobAction: (job: Job) => Promise<Job>;
-  updateJobAction: (job: Job) => Promise<Job>;
+  createJobAction: (job: any) => Promise<any>;
+  updateJobAction: (job: { id: number } & Partial<Job>) => Promise<Job>;
   deleteJobAction: (jobId: number) => Promise<void>;
   deleteJobsAction: (jobIds: number[], status: JobStatus) => Promise<void>;
   refreshDraftJobs: () => Promise<void>;
   fetchJobsByDate: (date: string) => Promise<void>;
   fetchJobsByIds: (jobIds: number[]) => Promise<void>;
   patchJobLocally: (job: Job) => void;
+  updateJobStatusLocally: (jobId: number, status: JobStatus) => void;
   resetAllJobs: () => void;
 }
 
@@ -49,14 +79,100 @@ export const useJobsStore = create<JobsState>()(
       allJobs: [],
       draftJobDates: [],
       selectedDate: null,
+      jobsListActive: false,
+      jobsListStatus: "draft",
+      jobsListDate: null,
+      unscheduledJobsCount: 0,
       isLoading: false,
       error: null,
 
-      // Initialize with all draft jobs
+      startJobsList: () => {
+        const currentDate = get().selectedDate || (get().jobsListDate === UNSCHEDULED_JOBS_DATE ? UNSCHEDULED_JOBS_DATE : null);
+        set(state => {
+          state.jobsListActive = true;
+          state.jobs = []; state.draftJobs = []; state.allJobs = []; state.allDraftJobs = [];
+          state.draftJobDates = [];
+          state.unscheduledJobsCount = 0;
+        });
+        return get().loadJobsList(currentDate || dayjs().format("YYYY-MM-DD"), "draft", !currentDate);
+      },
+
+      stopJobsList: () => {
+        jobsListGeneration++;
+        const wasLoadingList = Boolean(jobsListPending);
+        jobsListPending = null;
+        set(state => { state.jobsListActive = false; if (wasLoadingList) state.isLoading = false; });
+      },
+
+      loadJobsList: (date, status, chooseClosest = false, force = false) => {
+        const key = `${date}:${status}`;
+        if (!force && jobsListPending?.key === key) return jobsListPending.promise;
+        const generation = ++jobsListGeneration;
+        set(state => {
+          if (state.jobsListStatus !== status) { state.draftJobDates = []; state.unscheduledJobsCount = 0; }
+          if (state.jobsListDate !== date || state.jobsListStatus !== status) {
+            state.jobs = []; state.draftJobs = []; state.allJobs = []; state.allDraftJobs = [];
+          }
+          state.jobsListDate = date;
+          state.selectedDate = date === UNSCHEDULED_JOBS_DATE ? null : date;
+          state.jobsListStatus = status;
+          state.isLoading = true;
+          state.error = null;
+        });
+        const isCurrent = () => generation === jobsListGeneration && get().jobsListActive;
+        const promise = (async () => {
+          try {
+            let result = await fetchJobsCalendar(date === UNSCHEDULED_JOBS_DATE ? null : date, status);
+            if (!isCurrent()) return;
+            let resolvedDate = date;
+            if (chooseClosest && result.available_dates.length && !result.available_dates.includes(date)) {
+              resolvedDate = findClosestDateToToday(result.available_dates);
+              result = await fetchJobsCalendar(resolvedDate, status);
+              if (!isCurrent()) return;
+            } else if (chooseClosest && !result.available_dates.length && result.unscheduled_count > 0) {
+              resolvedDate = UNSCHEDULED_JOBS_DATE;
+              result = await fetchJobsCalendar(null, status);
+              if (!isCurrent()) return;
+            }
+            const items = [...result.jobs];
+            while (items.length < result.total) {
+              const page = resolvedDate === UNSCHEDULED_JOBS_DATE
+                ? (await fetchJobsCalendar(null, status, items.length)).jobs
+                : await fetchJobs({ date: resolvedDate, status: status === "all" ? undefined : status,
+                  skip: items.length, limit: 1000 });
+              if (!isCurrent()) return;
+              if (!page.length) throw new Error("Could not load all jobs for this date. Please retry.");
+              items.push(...page);
+            }
+            if (!isCurrent()) return;
+            set(state => {
+              state.jobsListDate = resolvedDate;
+              state.selectedDate = resolvedDate === UNSCHEDULED_JOBS_DATE ? null : resolvedDate;
+              state.jobs = items;
+              state.draftJobs = items;
+              state.allJobs = items;
+              state.allDraftJobs = items;
+              state.draftJobDates = result.available_dates;
+              state.unscheduledJobsCount = result.unscheduled_count || 0;
+              state.isLoading = false;
+            });
+          } catch (error) {
+            if (isCurrent()) set(state => {
+              state.error = error instanceof Error ? error.message : "Failed to load jobs";
+              state.isLoading = false;
+            });
+          } finally {
+            if (jobsListPending?.generation === generation) jobsListPending = null;
+          }
+        })();
+        jobsListPending = { key, generation, promise };
+        return promise;
+      },
+
+      // Initialize with all jobs
       initializeJobs: async () => {
         const { isLoading } = get();
 
-        // Skip if already loading
         if (isLoading) {
           return;
         }
@@ -67,10 +183,7 @@ export const useJobsStore = create<JobsState>()(
         });
 
         try {
-          await get().fetchJobsByStatus("draft");
-          set((state) => {
-            state.isLoading = false;
-          });
+          await get().fetchAllJobs();
         } catch (error) {
           set((state) => {
             state.error =
@@ -88,55 +201,38 @@ export const useJobsStore = create<JobsState>()(
         });
 
         try {
-          if (status === "draft") {
-            // Fetch all draft jobs and filter by selected date
-            const draftJobsData = await fetchJobs({
-              status: "draft",
-              limit: 1000,
-            });
+          const jobsData = await fetchAllJobPages({ status });
 
-            set((state) => {
-              state.jobs = draftJobsData;
-              state.allDraftJobs = draftJobsData;
-              // Do NOT overwrite state.allJobs here!
+          set((state) => {
+            state.jobs = jobsData;
+            state.allDraftJobs = jobsData;
 
-              // Update dates
-              state.draftJobDates = [
-                ...new Set(draftJobsData.map((job) => job.scheduled_date)),
-              ].sort();
+            const dates = [
+              ...new Set(
+                jobsData
+                  .map((job) => job.scheduled_date)
+                  .filter((d): d is string => Boolean(d))
+              ),
+            ].sort();
 
-              // Ensure selectedDate is valid
-              if (state.draftJobDates.length > 0) {
-                if (
-                  !state.selectedDate ||
-                  !state.draftJobDates.includes(state.selectedDate)
-                ) {
-                  state.selectedDate = findClosestDateToToday(
-                    state.draftJobDates,
-                  );
-                }
-
-                // Filter by selected date
-                state.draftJobs = draftJobsData.filter(
-                  (job) => job.scheduled_date === state.selectedDate,
-                );
-              } else {
-                state.selectedDate = null;
-                state.draftJobs = [];
+            state.draftJobDates = dates;
+            if (dates.length > 0) {
+              if (
+                !state.selectedDate ||
+                !dates.includes(state.selectedDate)
+              ) {
+                state.selectedDate = findClosestDateToToday(dates);
               }
 
-              state.isLoading = false;
-            });
-          } else {
-            // Fetch other status jobs but preserve draft jobs
-            const jobsData = await fetchJobs({ status });
+              state.draftJobs = jobsData.filter(
+                (job) => job.scheduled_date === state.selectedDate,
+              );
+            } else {
+              state.draftJobs = jobsData;
+            }
 
-            set((state) => {
-              state.jobs = jobsData;
-              // Don't touch allDraftJobs or draftJobs - keep them preserved
-              state.isLoading = false;
-            });
-          }
+            state.isLoading = false;
+          });
         } catch (error) {
           set((state) => {
             state.error =
@@ -150,45 +246,53 @@ export const useJobsStore = create<JobsState>()(
 
       // Fetch all jobs without status filter
       fetchAllJobs: async () => {
+        if (get().jobsListActive && get().jobsListDate) {
+          return get().loadJobsList(get().jobsListDate!, get().jobsListStatus, false, true);
+        }
+        const listGenerationAtStart = jobsListGeneration;
         set((state) => {
           state.isLoading = true;
           state.error = null;
         });
 
         try {
-          const jobsData = await fetchJobs({ limit: 1000 });
+          const jobsData = await fetchAllJobPages();
+          if (get().jobsListActive && listGenerationAtStart !== jobsListGeneration) return;
 
           set((state) => {
             state.jobs = jobsData;
             state.allJobs = jobsData;
-            state.allDraftJobs = jobsData.filter((job) => job.status === "draft");
+            state.allDraftJobs = jobsData;
 
-            // Extract unique dates and sort
-            state.draftJobDates = [
-              ...new Set(state.allDraftJobs.map((job) => job.scheduled_date)),
+            // Extract unique scheduled_date entries
+            const dates = [
+              ...new Set(
+                jobsData
+                  .map((job) => job.scheduled_date)
+                  .filter((d): d is string => Boolean(d))
+              ),
             ].sort();
 
-            // Set initial selected date to closest to today
-            if (state.draftJobDates.length > 0) {
+            state.draftJobDates = dates;
+            if (dates.length > 0) {
               if (
                 !state.selectedDate ||
-                !state.draftJobDates.includes(state.selectedDate)
+                !dates.includes(state.selectedDate)
               ) {
-                state.selectedDate = findClosestDateToToday(state.draftJobDates);
+                state.selectedDate = findClosestDateToToday(dates);
               }
 
-              // Filter draft jobs by selected date
-              state.draftJobs = state.allDraftJobs.filter(
+              state.draftJobs = jobsData.filter(
                 (job) => job.scheduled_date === state.selectedDate,
               );
             } else {
-              state.selectedDate = null;
-              state.draftJobs = [];
+              state.draftJobs = jobsData;
             }
 
             state.isLoading = false;
           });
         } catch (error) {
+          if (get().jobsListActive && listGenerationAtStart !== jobsListGeneration) return;
           set((state) => {
             state.error =
               error instanceof Error ? error.message : "Failed to fetch all jobs";
@@ -197,44 +301,42 @@ export const useJobsStore = create<JobsState>()(
         }
       },
 
-      // Set selected date and filter draft jobs
+      // Set selected date and filter jobs
       setSelectedDate: (date: string | null) => {
         set((state) => {
           state.selectedDate = date;
 
-          // Filter draft jobs from allDraftJobs by new selected date
           if (date) {
-            state.draftJobs = state.allDraftJobs.filter(
+            state.draftJobs = state.allJobs.filter(
               (job) => job.scheduled_date === date,
             );
           } else {
-            state.draftJobs = state.allDraftJobs;
+            state.draftJobs = state.allJobs;
           }
         });
+        if (date && get().jobsListActive) void get().loadJobsList(date, get().jobsListStatus);
       },
 
       // Create job and refresh
-      createJobAction: async (job: Job) => {
+      createJobAction: async (job: any) => {
         set((state) => {
           state.isLoading = true;
           state.error = null;
         });
 
         try {
-          const newJob = await createJob(job);
+          const res = await createJob(job);
+          const firstJob = Array.isArray(res) ? res[0] : res;
 
-          // Refresh draft jobs if created job is draft
-          if (newJob.status === "draft") {
-            await get().fetchJobsByStatus("draft");
+          if (get().jobsListActive) {
+            const date = firstJob?.scheduled_date || get().jobsListDate || dayjs().format("YYYY-MM-DD");
+            await get().loadJobsList(date, get().jobsListStatus, false, true);
           } else {
-            // Just add to current jobs list
-            set((state) => {
-              state.jobs = [newJob, ...state.jobs];
-              state.isLoading = false;
-            });
+            await get().fetchAllJobs();
+            if (firstJob?.scheduled_date) get().setSelectedDate(firstJob.scheduled_date);
           }
 
-          return newJob;
+          return res;
         } catch (error) {
           set((state) => {
             state.isLoading = false;
@@ -246,7 +348,8 @@ export const useJobsStore = create<JobsState>()(
       },
 
       // Update job and refresh
-      updateJobAction: async (job: Job) => {
+      updateJobAction: async (job: { id: number } & Partial<Job>) => {
+        const originalDate = get().jobs.find(item => item.id === job.id)?.scheduled_date;
         set((state) => {
           state.isLoading = true;
           state.error = null;
@@ -255,18 +358,17 @@ export const useJobsStore = create<JobsState>()(
         try {
           const updatedJob = await updateJob(job);
 
-          // Refresh draft jobs if it's a draft
-          if (updatedJob.status === "draft") {
-            await get().fetchJobsByStatus("draft");
-          } else {
-            // Update in current jobs list
-            set((state) => {
-              state.jobs = state.jobs.map((j) =>
-                j.id === updatedJob.id ? updatedJob : j,
-              );
-              state.isLoading = false;
-            });
+          // The API returns every leg changed in the same booking edit. Merge
+          // them without replacing this route's job list with another date's
+          // global table filter or making an additional fetch for each leg.
+          const savedJobs = updatedJob.updated_jobs?.length ? updatedJob.updated_jobs : [updatedJob];
+          savedJobs.forEach(saved => get().patchJobLocally(saved));
+          if (get().jobsListActive && get().jobsListDate) {
+            await get().loadJobsList(get().jobsListDate!, get().jobsListStatus, false, true);
+          } else if (originalDate && originalDate !== updatedJob.scheduled_date) {
+            await get().fetchAllJobs();
           }
+          if (!get().jobsListActive || !jobsListPending) set((state) => { state.isLoading = false; });
 
           return updatedJob;
         } catch (error) {
@@ -288,19 +390,9 @@ export const useJobsStore = create<JobsState>()(
 
         try {
           await deleteJobApi(jobId);
-
-          // Find the deleted job's status
-          const deletedJob = get().jobs.find((j) => j.id === jobId);
-
-          if (deletedJob?.status === "draft") {
-            await get().fetchJobsByStatus("draft");
-          } else {
-            // Remove from current jobs list
-            set((state) => {
-              state.jobs = state.jobs.filter((job) => job.id !== jobId);
-              state.isLoading = false;
-            });
-          }
+          const reload = get().jobsListActive && get().jobsListDate
+            ? get().loadJobsList(get().jobsListDate!, get().jobsListStatus, false, true) : get().fetchAllJobs();
+          await Promise.all([reload, refreshRoutesAfterDeletion()]);
         } catch (error) {
           set((state) => {
             state.isLoading = false;
@@ -320,7 +412,9 @@ export const useJobsStore = create<JobsState>()(
 
         try {
           await deleteJobsBulk(jobIds);
-          await get().fetchJobsByStatus(status);
+          const reload = get().jobsListActive && get().jobsListDate
+            ? get().loadJobsList(get().jobsListDate!, get().jobsListStatus, false, true) : get().fetchAllJobs();
+          await Promise.all([reload, refreshRoutesAfterDeletion()]);
         } catch (error) {
           set((state) => {
             state.isLoading = false;
@@ -333,27 +427,31 @@ export const useJobsStore = create<JobsState>()(
 
       // Refresh draft jobs (used after bulk upload)
       refreshDraftJobs: async () => {
-        await get().fetchJobsByStatus("draft");
+        if (get().jobsListActive && get().jobsListDate) {
+          await get().loadJobsList(get().jobsListDate!, get().jobsListStatus, false, true);
+        } else {
+          await get().fetchAllJobs();
+        }
       },
 
       // Fetch all jobs for a specific date
       fetchJobsByDate: async (date: string) => {
-        set((state) => {
+        const updateList = !get().jobsListActive;
+        if (updateList) set((state) => {
           state.isLoading = true;
           state.error = null;
         });
 
         try {
-          const jobsData = await fetchJobs({
-            date,
-            limit: 1000,
-          });
+          const jobsData = await fetchAllJobPages({ date });
+          if (!updateList || get().jobsListActive) return;
 
           set((state) => {
             state.jobs = jobsData;
             state.isLoading = false;
           });
         } catch (error) {
+          if (!updateList || get().jobsListActive) return;
           set((state) => {
             state.error =
               error instanceof Error
@@ -366,8 +464,9 @@ export const useJobsStore = create<JobsState>()(
 
       fetchJobsByIds: async (jobIds: number[]) => {
         if (jobIds.length === 0) return;
+        const updateList = !get().jobsListActive;
 
-        set((state) => {
+        if (updateList) set((state) => {
           state.isLoading = true;
           state.error = null;
         });
@@ -377,12 +476,14 @@ export const useJobsStore = create<JobsState>()(
             job_ids: jobIds.join(","),
             limit: 1000,
           });
+          if (!updateList || get().jobsListActive) return;
 
           set((state) => {
             state.jobs = jobsData;
             state.isLoading = false;
           });
         } catch (error) {
+          if (!updateList || get().jobsListActive) return;
           set((state) => {
             state.error =
               error instanceof Error
@@ -426,6 +527,15 @@ export const useJobsStore = create<JobsState>()(
               (j.id === job.id ? job : j),
             );
           }
+        });
+      },
+
+      updateJobStatusLocally: (jobId: number, status: JobStatus) => {
+        set((state) => {
+          state.jobs = state.jobs.map((j) => (j.id === jobId ? { ...j, status } : j));
+          state.draftJobs = state.draftJobs.map((j) => (j.id === jobId ? { ...j, status } : j));
+          state.allDraftJobs = state.allDraftJobs.map((j) => (j.id === jobId ? { ...j, status } : j));
+          state.allJobs = state.allJobs.map((j) => (j.id === jobId ? { ...j, status } : j));
         });
       },
 

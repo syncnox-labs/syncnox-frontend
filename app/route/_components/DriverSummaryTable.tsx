@@ -11,6 +11,29 @@ interface DriverSummaryTableProps {
 const DriverSummaryTable: React.FC<DriverSummaryTableProps> = ({
   driverSummary,
 }) => {
+  const vehicleDisplay = driverSummary.vehicleName ? (
+    <div className="flex items-center gap-1.5 flex-wrap">
+      <Text strong className="text-gray-900">{driverSummary.vehicleName}</Text>
+      {driverSummary.vehicleType && (
+        <Tag color="blue" className="m-0 font-medium">
+          {driverSummary.vehicleType}
+        </Tag>
+      )}
+      {driverSummary.licensePlate && (
+        <Tag color="volcano" className="m-0 font-bold tracking-wide border-amber-500">
+          Plate: {driverSummary.licensePlate}
+        </Tag>
+      )}
+      {driverSummary.seatCapacity && (
+        <Tag color="green" className="m-0 font-medium">
+          {driverSummary.seatCapacity}
+        </Tag>
+      )}
+    </div>
+  ) : (
+    "Not Assigned"
+  );
+
   const data = [
     {
       key: "1",
@@ -19,21 +42,26 @@ const DriverSummaryTable: React.FC<DriverSummaryTableProps> = ({
     },
     {
       key: "2",
+      label: "Assigned Vehicle",
+      value: vehicleDisplay,
+    },
+    {
+      key: "3",
       label: "Route Date",
       value: driverSummary.routeDate,
     },
     {
-      key: "3",
+      key: "4",
       label: "Distance",
       value: driverSummary.distance,
     },
     {
-      key: "4",
+      key: "5",
       label: "Total Stops",
       value: driverSummary.totalStops.toString(),
     },
     {
-      key: "5",
+      key: "6",
       label: "Expected Travel Time",
       value: driverSummary.expectedTravelTime,
     },
@@ -52,6 +80,8 @@ const DriverSummaryTable: React.FC<DriverSummaryTableProps> = ({
       dataIndex: "value",
       key: "value",
       width: "60%",
+      render: (val: any) =>
+        typeof val === "string" ? <Text>{val}</Text> : val,
     },
   ];
 
@@ -60,6 +90,7 @@ const DriverSummaryTable: React.FC<DriverSummaryTableProps> = ({
       <Table
         columns={columns}
         dataSource={data}
+        scroll={{ x: 900 }}
         pagination={false}
         size="small"
         bordered

@@ -8,19 +8,27 @@ export interface AddressData {
     lng: number;
   };
   address_formatted: string;
+  city?: string;
+  country?: string;
 }
 
 interface AddressAutocompleteProps {
-  value?: string;
+  id?: string;
+  value?: string | null;
   onChange?: (value: string) => void;
   onSelect?: (addressData: AddressData) => void;
   placeholder?: string;
+  predefinedOptions?: {
+    label: string;
+    addressData: AddressData;
+  }[];
 }
 
 interface PredictionOption {
   value: string;
-  label: string;
-  placeId: string;
+  label: React.ReactNode;
+  _placeId?: string;
+  _addressData?: AddressData;
 }
 
 /**
@@ -28,16 +36,21 @@ interface PredictionOption {
  * Provides address search with location data extraction
  */
 const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
+  id,
   value,
   onChange,
   onSelect,
   placeholder = "Type to search address",
+  predefinedOptions = [],
 }) => {
   const { isLoaded, error } = useGooglePlaces();
   const [options, setOptions] = useState<PredictionOption[]>([]);
   const [searchValue, setSearchValue] = useState(value || "");
   const [confirmedValue, setConfirmedValue] = useState(value || "");
-  const [isTypingNew, setIsTypingNew] = useState(false);
+  // Track whether the input is currently focused so that external value
+  // prop changes (e.g. from a parent re-render after onChange) do NOT
+  // overwrite what the user is actively typing.
+  const isFocusedRef = useRef(false);
   const autocompleteService =
     useRef<google.maps.places.AutocompleteService | null>(null);
   const placesService = useRef<google.maps.places.PlacesService | null>(null);
@@ -55,13 +68,20 @@ const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
     }
   }, [isLoaded]);
 
-  // Sync searchValue with external value prop
+  // Sync searchValue with external value prop ONLY when the input is NOT focused.
+  // When the user is actively typing we own the state; parent re-renders triggered
+  // by onChange callbacks must not overwrite the current input text.
   useEffect(() => {
-    if (value !== undefined) {
-      setSearchValue(value);
-      setConfirmedValue(value);
-      setIsTypingNew(false);
+    if (!isFocusedRef.current) {
+      const externalValue = value || "";
+      if (externalValue !== searchValue) {
+        setSearchValue(externalValue);
+      }
+      if (externalValue !== confirmedValue) {
+        setConfirmedValue(externalValue);
+      }
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
 
   // Cleanup debounce timer on unmount
@@ -75,33 +95,26 @@ const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
 
   // Handle search input with debouncing
   const handleSearch = (searchText: string) => {
-    // If user has a confirmed value and starts typing, clear and start fresh
-    if (confirmedValue && !isTypingNew && searchText !== confirmedValue) {
-      setIsTypingNew(true);
-      setSearchValue(searchText.slice(-1)); // Keep only the last typed character
-      onChange?.(searchText.slice(-1));
-
-      // Clear previous debounce timer
-      if (debounceTimer.current) {
-        clearTimeout(debounceTimer.current);
-      }
-
-      // Search with the new character
-      if (searchText.slice(-1) && autocompleteService.current) {
-        debounceTimer.current = setTimeout(() => {
-          autocompleteService.current!.getPlacePredictions(
-            { input: searchText.slice(-1) },
-            handlePredictions
-          );
-        }, 500);
-      } else {
-        setOptions([]);
-      }
-      return;
-    }
-
     setSearchValue(searchText);
     onChange?.(searchText);
+
+    // Filter predefined options
+    const matchingPredefined = predefinedOptions
+      .filter((opt) =>
+        !searchText ||
+        opt.label.toLowerCase().includes(searchText.toLowerCase()) ||
+        opt.addressData.address_formatted.toLowerCase().includes(searchText.toLowerCase())
+      )
+      .map((opt, index) => ({
+        value: `predefined_${index}_${opt.label}`,
+        label: (
+          <div className="flex flex-col">
+            <span className="font-semibold text-gray-800">{opt.label}</span>
+            <span className="text-xs text-gray-500">{opt.addressData.address_formatted}</span>
+          </div>
+        ),
+        _addressData: opt.addressData,
+      }));
 
     // Clear previous debounce timer
     if (debounceTimer.current) {
@@ -109,54 +122,83 @@ const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
     }
 
     if (!searchText || !autocompleteService.current) {
-      setOptions([]);
+      setOptions(matchingPredefined);
       return;
     }
 
-    // Set new debounce timer (500ms delay)
+    // Set new debounce timer (200ms delay)
     debounceTimer.current = setTimeout(() => {
       autocompleteService.current!.getPlacePredictions(
         { input: searchText },
-        handlePredictions
+        (predictions, status) => {
+          if (status === google.maps.places.PlacesServiceStatus.OK && predictions) {
+            const googleOptions = predictions.map((prediction) => ({
+              value: prediction.place_id,
+              label: (
+                <div className="flex flex-col">
+                  <span>{prediction.structured_formatting?.main_text || prediction.description}</span>
+                  <span className="text-xs text-gray-500">
+                    {prediction.structured_formatting?.secondary_text || ""}
+                  </span>
+                </div>
+              ),
+              _placeId: prediction.place_id,
+            }));
+            setOptions([...matchingPredefined, ...googleOptions]);
+          } else {
+            setOptions(matchingPredefined);
+          }
+        }
       );
-    }, 500);
-  };
-
-  const handlePredictions = (
-    predictions: google.maps.places.AutocompletePrediction[] | null,
-    status: google.maps.places.PlacesServiceStatus
-  ) => {
-    if (status === google.maps.places.PlacesServiceStatus.OK && predictions) {
-      const newOptions: PredictionOption[] = predictions.map((prediction) => ({
-        value: prediction.description,
-        label: prediction.description,
-        placeId: prediction.place_id,
-      }));
-      setOptions(newOptions);
-    } else {
-      setOptions([]);
-    }
+    }, 200);
   };
 
   // Handle address selection
   const handleSelectAddress = (selectedValue: string) => {
     const selectedOption = options.find((opt) => opt.value === selectedValue);
 
-    if (!selectedOption || !placesService.current) {
+    if (!selectedOption) {
+      return;
+    }
+
+    isFocusedRef.current = false;
+
+    if (selectedOption._addressData) {
+      setSearchValue(selectedOption._addressData.address_formatted);
+      setConfirmedValue(selectedOption._addressData.address_formatted);
+      onChange?.(selectedOption._addressData.address_formatted);
+      onSelect?.(selectedOption._addressData);
+      return;
+    }
+
+    if (!placesService.current || !selectedOption._placeId) {
       return;
     }
 
     // Get place details to extract coordinates
     placesService.current.getDetails(
       {
-        placeId: selectedOption.placeId,
-        fields: ["geometry", "formatted_address"],
+        placeId: selectedOption._placeId,
+        fields: ["geometry", "formatted_address", "address_components"],
       },
       (place, status) => {
         if (status === google.maps.places.PlacesServiceStatus.OK && place) {
           const lat = place.geometry?.location?.lat();
           const lng = place.geometry?.location?.lng();
           const formattedAddress = place.formatted_address;
+
+          let city = "";
+          let country = "";
+          if (place.address_components) {
+            for (const component of place.address_components) {
+              if (component.types.includes("locality")) {
+                city = component.long_name;
+              }
+              if (component.types.includes("country")) {
+                country = component.long_name;
+              }
+            }
+          }
 
           if (lat !== undefined && lng !== undefined && formattedAddress) {
             const addressData: AddressData = {
@@ -165,12 +207,14 @@ const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
                 lng,
               },
               address_formatted: formattedAddress,
+              city: city || undefined,
+              country: country || undefined,
             };
 
             // Update internal state to reflect the selected address
             setSearchValue(formattedAddress);
             setConfirmedValue(formattedAddress);
-            setIsTypingNew(false);
+            // setIsTypingNew(false);
             onChange?.(formattedAddress);
             onSelect?.(addressData);
           }
@@ -181,11 +225,19 @@ const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
 
   // Handle blur - revert to confirmed value if no selection was made
   const handleBlur = () => {
-    if (isTypingNew && searchValue !== confirmedValue) {
+    isFocusedRef.current = false;
+    if (searchValue !== confirmedValue && !options.length) {
       // User typed but didn't select - revert to confirmed value
       setSearchValue(confirmedValue);
-      setIsTypingNew(false);
+      onChange?.(confirmedValue);
       setOptions([]);
+    }
+  };
+
+  const handleFocus = () => {
+    isFocusedRef.current = true;
+    if (!searchValue) {
+      handleSearch("");
     }
   };
 
@@ -195,15 +247,18 @@ const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
 
   return (
     <AutoComplete
+      id={id}
       style={{ width: "100%" }}
       value={searchValue}
-      options={options}
+      options={options.map(opt => ({ value: opt.value, label: opt.label }))}
       onSearch={handleSearch}
       onSelect={handleSelectAddress}
+      onFocus={handleFocus}
       onBlur={handleBlur}
       placeholder={isLoaded ? placeholder : "Loading Google Maps..."}
       disabled={!!error}
       notFoundContent={isLoaded ? "No addresses found" : "Loading..."}
+      getPopupContainer={() => document.body}
     />
   );
 };

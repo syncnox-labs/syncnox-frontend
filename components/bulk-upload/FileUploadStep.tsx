@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, Upload, message, DatePicker } from "antd";
-import { InboxOutlined } from "@ant-design/icons";
+import { Upload, message, DatePicker } from "antd";
+import { ArrowRight, Upload as UploadIcon } from "lucide-react";
 import type { UploadFile } from "antd";
 import dayjs, { Dayjs } from "dayjs";
 import { useBulkUploadStore } from "@/store/bulkUpload.store";
@@ -30,12 +30,10 @@ const FileUploadStep = () => {
 
       setUploadedFile(file);
       setUploadResponse(response);
-
-      // Initialize empty mapping (will be populated in ColumnMappingStep)
       setColumnMapping({});
 
       message.success("File uploaded successfully!");
-      setCurrentStep(2); // Move to column mapping step
+      setCurrentStep(2);
     } catch (error: any) {
       message.error(error.response?.data?.detail || "Failed to upload file");
     } finally {
@@ -45,7 +43,6 @@ const FileUploadStep = () => {
 
   const customRequest = async (options: any) => {
     const { file, onSuccess, onError } = options;
-
     try {
       await handleUpload(file);
       onSuccess("ok");
@@ -77,79 +74,67 @@ const FileUploadStep = () => {
       return Upload.LIST_IGNORE;
     }
 
-    return true; // Allow upload
+    return true;
   };
 
   return (
-    <div className="space-y-6">
-      {/* Info Section */}
-      <Alert
-        description={
-          <div>
-            <p>
-              You can import orders from your Excel, CSV and tab-delimited file.
-              Supported formats: .csv, .xlsx, .xls
-            </p>
-            <p className="mt-2">
-              <a
-                href="/sample-bulk-upload.csv"
-                download
-                className="text-blue-600 hover:text-blue-800 underline font-medium"
-              >
-                Download Sample Template
-              </a>
-            </p>
-          </div>
-        }
-        type="info"
-        showIcon
-      />
-
-      {/* Upload Area */}
-      <Dragger
-        name="file"
-        fileList={fileList}
-        onChange={({ fileList }) => setFileList(fileList)}
-        beforeUpload={beforeUpload}
-        customRequest={customRequest}
-        accept=".csv,.xlsx,.xls"
-        disabled={isUploading}
-        showUploadList={{
-          showRemoveIcon: !isUploading,
-        }}
-        className="bg-white"
-      >
-        <p className="ant-upload-drag-icon">
-          <InboxOutlined style={{ fontSize: 48, color: "#1890ff" }} />
-        </p>
-        <p className="ant-upload-text text-base">
-          Drag & drop or <span className="text-blue-600">Browse</span>
-        </p>
-        <p className="ant-upload-hint text-sm text-gray-500">
-          Supported: CSV, Excel or Tab-delimited text files
-        </p>
-      </Dragger>
-
-      {/* Default Scheduled Date */}
-      <div className="space-y-2 mt-4">
-        <label className="block text-sm font-medium text-gray-700">
-          Default Scheduled Date <span className="text-red-500">*</span>
+    <div className="flex flex-col gap-6 pb-1 pt-4">
+      {/* 1. The date these jobs are for */}
+      <div>
+        <label htmlFor="bulk-upload-date" className="block text-[13px] font-medium text-[#12211A]">
+          Scheduled date <span className="text-[#C9372C]" aria-hidden="true">*</span>
         </label>
         <DatePicker
+          id="bulk-upload-date"
           value={defaultScheduledDate ? dayjs(defaultScheduledDate) : null}
           onChange={(date: Dayjs | null) => {
             setDefaultScheduledDate(date ? date.format("YYYY-MM-DD") : null);
           }}
           format="YYYY-MM-DD"
-          className="w-full"
-          placeholder="Select default date for all jobs"
+          className="mt-1.5 w-full sm:w-[240px]"
+          placeholder="Select date for imported jobs"
           disabled={isUploading}
+          aria-required="true"
+          aria-describedby="bulk-upload-date-help"
         />
-        <p className="text-xs text-gray-500 mt-2">
-          This date will be applied to all jobs. If your Excel file has a
-          "Scheduled Date" column, those dates will override this default.
-        </p>
+        <p id="bulk-upload-date-help" className="m-0 mt-1.5 text-xs text-[#626E67]">Used for every row that has no date of its own in the file.</p>
       </div>
+
+      {/* 2. The file */}
+      <div>
+        <p className="m-0 text-[13px] font-medium text-[#12211A]">File</p>
+        <div className="bulk-dropzone mt-1.5">
+          <Dragger
+            name="file"
+            fileList={fileList}
+            onChange={({ fileList }) => setFileList(fileList)}
+            beforeUpload={beforeUpload}
+            customRequest={customRequest}
+            accept=".csv,.xlsx,.xls"
+            disabled={isUploading}
+            showUploadList={{
+              showRemoveIcon: !isUploading,
+            }}
+          >
+            <div className="flex flex-col items-center justify-center px-4 py-9">
+              <UploadIcon size={26} className="text-[#12211A]" aria-hidden="true" />
+              <p className="m-0 mt-3 text-sm font-medium text-[#12211A]">
+                Drop your file here, or <span className="underline decoration-[#9AA8A0] underline-offset-4">browse</span>
+              </p>
+              <p className="m-0 mt-1 text-xs text-[#626E67]">CSV, XLSX or XLS, up to 10 MB</p>
+            </div>
+          </Dragger>
+        </div>
+        <p className="m-0 mt-2 text-xs text-[#626E67]">Column headers are detected and matched in the next step.</p>
+      </div>
+
+      {/* The sample file, as a link: it is help, not a step */}
+      <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-[#E3E8E5] pt-4 text-[13px] text-[#4A5750]">
+        Not sure how to lay out the file?
+        <a href="/sample-bulk-upload.csv" download className="inline-flex items-center gap-1.5 font-medium !text-[#12211A] underline decoration-[#9AA8A0] underline-offset-4 hover:decoration-[#12211A]">
+          Download the sample CSV <ArrowRight size={14} aria-hidden="true" />
+        </a>
+      </p>
     </div>
   );
 };

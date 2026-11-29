@@ -1,8 +1,10 @@
 "use client";
+import { emptyArt, kindFromText, type EmptyKind } from "@/lib/empty/emptyArt";
+import { AreaLoader } from "@/components/ui/Loader";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useMemo } from "react";
 import { AgGridReact } from "ag-grid-react";
 import { ColDef, themeQuartz } from "ag-grid-community";
-import { Spin } from "antd";
 
 /**
  * Props interface for the BaseTable component
@@ -32,9 +34,14 @@ export interface BaseTableProps<TData = any> {
   // Optional - States
   loading?: boolean; // Show loading spinner
   emptyMessage?: string; // Message to display when there's no data
+  /** Drawing above the empty message; guessed from the message when left out. */
+  emptyKind?: EmptyKind;
+  /** One quieter line under the empty message, e.g. what to do next. */
+  emptyHint?: string;
   minHeight?: number; // Minimum height for loading/empty states (default: 300)
 
   // Optional - Callbacks
+  getRowId?: (params: any) => string;
   onRowClicked?: (event: any) => void;
   onSelectionChanged?: (event: any) => void;
   onGridReady?: (event: any) => void;
@@ -85,32 +92,42 @@ export default function BaseTable<TData = any>({
   paginationPageSize = 100,
   loading = false,
   emptyMessage = "No data available",
+  emptyKind,
+  emptyHint,
   minHeight = 300,
+  getRowId,
   onRowClicked,
   onSelectionChanged,
   onGridReady,
   ...otherGridProps
 }: BaseTableProps<TData>) {
+  const compact = useMediaQuery("(max-width: 1023px)");
   // Default theme configuration based on the app's design system
   const defaultTheme = useMemo(() => {
     const baseTheme = themeQuartz.withParams({
-      borderColor: "#e5e7eb",
-      headerRowBorder: true,
+      // Atlassian dynamic table: white, a quiet gray header, light row lines, blue selection
+      borderColor: "#EBECF0",
+      headerRowBorder: false,
       rowBorder: { style: "solid", width: 1 },
-      columnBorder: { style: "solid", width: 1 },
+      columnBorder: false,
+      headerColumnBorder: false,
+      headerColumnResizeHandleColor: "transparent",
+      wrapperBorder: false,
       accentColor: "#003220",
       backgroundColor: "#ffffff",
-      foregroundColor: "#171717",
-      selectedRowBackgroundColor: "#F6FFED",
-      rowHoverColor: "#F6FFED",
+      foregroundColor: "#172B4D",
+      selectedRowBackgroundColor: "#E7F3ED",
+      rowHoverColor: "#F7F8F9",
       headerBackgroundColor: "#ffffff",
-      headerTextColor: "#171717",
-      headerFontSize: 14,
-      headerHeight: 35,
+      headerTextColor: "#626F86",
+      headerFontSize: 12,
+      headerFontWeight: 600,
+      fontSize: 13,
+      cellHorizontalPadding: 12,
+      headerHeight: 36,
       checkboxBorderRadius: 0,
       borderRadius: 0,
       wrapperBorderRadius: 0,
-      headerColumnBorderHeight: 35,
       ...themeParams, // Allow override of specific params
     });
 
@@ -146,28 +163,47 @@ export default function BaseTable<TData = any>({
     });
   }, [columnDefs]);
 
-  // Ensure "select all" only selects current page when pagination is enabled
+  // Row selection configuration: default selectAll to "all" so header checkbox selects all pages
   const processedRowSelection = useMemo(() => {
     if (!rowSelection) return undefined;
 
     if (rowSelection === "multiple") {
       return {
         mode: "multiRow",
-        ...(pagination ? { selectAll: "currentPage" } : {}),
+        selectAll: "all",
       };
     }
 
     if (typeof rowSelection === "object" && rowSelection.mode === "multiRow") {
       return {
+        selectAll: "all",
         ...rowSelection,
-        ...(pagination && !rowSelection.selectAll
-          ? { selectAll: "currentPage" }
-          : {}),
       };
     }
 
     return rowSelection;
-  }, [rowSelection, pagination]);
+  }, [rowSelection]);
+
+  const defaultGetRowId = useMemo(() => {
+    if (getRowId) return getRowId;
+    return (params: any) => {
+      const data = params.data;
+      if (!data) return String(Math.random());
+      if (data.id !== undefined && data.id !== null) return String(data.id);
+      if (data._id !== undefined && data._id !== null) return String(data._id);
+      if (data.uuid !== undefined && data.uuid !== null) return String(data.uuid);
+      return String(Math.random());
+    };
+  }, [getRowId]);
+
+  const overlayNoRowsTemplate = useMemo(() => {
+    const esc = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+    return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:24px;text-align:center">
+      <div style="margin-bottom:6px">${emptyArt(emptyKind ?? kindFromText(emptyMessage), 48)}</div>
+      <span style="font-size:14px;font-weight:500;color:#44484C">${esc(emptyMessage)}</span>
+      ${emptyHint ? `<span style="font-size:13px;color:#6B7075;max-width:46ch">${esc(emptyHint)}</span>` : ""}
+    </div>`;
+  }, [emptyMessage, emptyKind, emptyHint]);
 
   // Loading state
   if (loading) {
@@ -176,48 +212,23 @@ export default function BaseTable<TData = any>({
         className={`flex flex-col justify-center items-center ${containerClassName}`}
         style={{ minHeight: `${minHeight}px`, ...containerStyle }}
       >
-        <Spin size="large" />
-        <div className="mt-4 text-primary">Loading...</div>
-      </div>
-    );
-  }
-
-  // Empty state
-  if (!rowData || rowData.length === 0) {
-    return (
-      <div
-        className={`flex flex-col justify-center items-center text-gray-500 ${containerClassName}`}
-        style={{ minHeight: `${minHeight}px`, ...containerStyle }}
-      >
-        <svg
-          className="w-16 h-16 mb-4 text-gray-300"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1.5}
-            d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-          />
-        </svg>
-        <p className="text-lg font-medium">{emptyMessage}</p>
+        <AreaLoader text="Loading" />
       </div>
     );
   }
 
   return (
-    <div className={containerClassName} style={containerStyle}>
-      <div className={`h-full w-full ${gridClassName}`} style={gridStyle}>
+    <div className={`min-w-0 ${containerClassName}`} style={containerStyle}>
+      <div className={`h-full w-full min-w-0 ${gridClassName}`} style={gridStyle}>
         <AgGridReact
           columnDefs={processedColumnDefs}
-          rowData={rowData}
+          rowData={rowData || []}
+          overlayNoRowsTemplate={overlayNoRowsTemplate}
           defaultColDef={defaultColumnDef}
           rowSelection={processedRowSelection}
-          // rowSelection={rowSelection}
+          getRowId={defaultGetRowId}
           suppressRowClickSelection={true}
-          rowHeight={32}
+          rowHeight={compact ? 48 : 32}
           theme={theme || defaultTheme}
           pagination={pagination}
           paginationPageSize={paginationPageSize}

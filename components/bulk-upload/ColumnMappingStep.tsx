@@ -20,6 +20,7 @@ const ColumnMappingStep = ({ onNext }: ColumnMappingStepProps) => {
     setGeocodedData,
     setIsGeocoding,
     defaultScheduledDate,
+    setCurrentStep,
   } = useBulkUploadStore();
 
   const [localMapping, setLocalMapping] = useState<Record<string, string>>({});
@@ -28,25 +29,39 @@ const ColumnMappingStep = ({ onNext }: ColumnMappingStepProps) => {
 
   useEffect(() => {
     if (uploadResponse) {
-      // Initialize local mapping with detected mappings from backend
-      const initial: Record<string, string> = {};
-      uploadResponse.columns.forEach((col) => {
-        if (col.mapping) {
-          // Use the mapping value directly from backend response
-          initial[col.identifier] = col.mapping;
-        }
-      });
-      setLocalMapping(initial);
-      setColumnMapping(initial);
-      checkLocationMapping(initial);
+      // If store already has user mapping (e.g., coming back from step 3), preserve it!
+      if (columnMapping && Object.keys(columnMapping).length > 0) {
+        setLocalMapping(columnMapping);
+        checkLocationMapping(columnMapping);
+      } else {
+        // Initialize local mapping with detected mappings from backend
+        const initial: Record<string, string> = {};
+        uploadResponse.columns.forEach((col) => {
+          if (col.mapping) {
+            // Use the mapping value directly from backend response
+            initial[col.identifier] = col.mapping;
+          }
+        });
+        setLocalMapping(initial);
+        setColumnMapping(initial);
+        checkLocationMapping(initial);
+      }
     }
   }, [uploadResponse]);
 
   const checkLocationMapping = (mapping: Record<string, string>) => {
-    const hasAddress = Boolean(
-      "address_formatted" in mapping &&
-      mapping.address_formatted &&
-      mapping.address_formatted !== "not_mapped",
+    const locationKeys = [
+      "address_formatted",
+      "client_address",
+      "pick_up_address",
+      "drop_off_address",
+      "candidate_address",
+      "go_pickup_point",
+      "return_dropoff_point",
+      "location",
+    ];
+    const hasAddress = locationKeys.some(
+      (key) => key in mapping && mapping[key] && mapping[key] !== "not_mapped"
     );
     setHasLocationColumn(hasAddress);
   };
@@ -139,6 +154,11 @@ const ColumnMappingStep = ({ onNext }: ColumnMappingStepProps) => {
     title: (
       <div className="flex flex-col gap-2 min-w-[200px] mb-2">
         <Select
+          showSearch
+          optionFilterProp="label"
+          filterOption={(input, option) =>
+            (option?.label ?? "").toString().toLowerCase().includes(input.toLowerCase())
+          }
           value={getJobFieldForExcelColumn(excelCol)}
           onChange={(val) => handleMappingChange(excelCol, val)}
           options={jobFieldOptions}
@@ -175,7 +195,7 @@ const ColumnMappingStep = ({ onNext }: ColumnMappingStepProps) => {
   ];
 
   return (
-    <div className="flex flex-col h-full min-h-0">
+    <div className="flex flex-col flex-1 min-h-0">
       <div className="mb-2 text-gray-600 font-medium shrink-0">
         Review Mapped Columns
       </div>
@@ -185,12 +205,12 @@ const ColumnMappingStep = ({ onNext }: ColumnMappingStepProps) => {
           description="There has to be at least one column defining location (address)"
           type="warning"
           showIcon
-          className="mb-4"
+          className="mb-4 rounded-none"
         />
       )}
 
       {/* Scrollable Table Container */}
-      <div className="flex-1 min-h-0 relative mb-2 border border-gray-200 rounded-none">
+      <div className="flex-1 min-h-0 relative mb-3 border border-gray-200 overflow-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-gray-100 [&::-webkit-scrollbar-track]:rounded [&::-webkit-scrollbar-thumb]:bg-gray-300 [&::-webkit-scrollbar-thumb:hover]:bg-gray-400 [scrollbar-width:thin] [scrollbar-color:#c1c1c1_#f1f1f1] [&_.ant-table-thead>tr>th]:sticky [&_.ant-table-thead>tr>th]:top-0 [&_.ant-table-thead>tr>th]:z-10 [&_.ant-table-thead>tr>th]:!bg-gray-50 [&_.ant-table-container]:!overflow-visible [&_.ant-table-content]:!overflow-visible [&_.ant-table-cell-fix-left]:!sticky [&_.ant-table-cell-fix-left]:!z-11 [&_.ant-table-thead>tr>.ant-table-cell-fix-left]:!z-20 [&_.ant-table-thead>tr>.ant-table-cell-fix-left]:!top-0">
         <Table
           columns={tableColumns}
           dataSource={uploadResponse.sample_data.map((row, idx) => ({
@@ -199,29 +219,34 @@ const ColumnMappingStep = ({ onNext }: ColumnMappingStepProps) => {
           }))}
           pagination={false}
           size="small"
-          scroll={{ x: "max-content", y: "calc(90vh - 340px)" }}
-          className="bulk-upload-horizontal-table"
+          scroll={{ x: "max-content" }}
         />
       </div>
 
       {/* Sticky Footer */}
-      <div className="flex justify-between items-center pt-4 border-t bg-white shrink-0">
+      <div className="import-step-footer flex justify-between items-center pt-4 border-t bg-white shrink-0">
         <Checkbox
+          style={{display: "none"}}
           checked={saveAsDefault}
           onChange={(e) => setSaveAsDefault(e.target.checked)}
         >
           Save this mapping as my default mapping
         </Checkbox>
 
-        <Button
-          type="primary"
-          onClick={handleContinue}
-          disabled={!hasLocationColumn}
-          loading={isProcessing}
-          className="rounded-none"
-        >
-          Continue
-        </Button>
+        <div className="ml-auto flex gap-2">
+          <Button onClick={() => setCurrentStep(1)} className="rounded-none">
+            Back
+          </Button>
+          <Button
+            type="primary"
+            onClick={handleContinue}
+            disabled={!hasLocationColumn}
+            loading={isProcessing}
+            className="rounded-none"
+          >
+            Continue
+          </Button>
+        </div>
       </div>
     </div>
   );
