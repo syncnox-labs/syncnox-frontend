@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { Plus } from "lucide-react";
+import { Tooltip } from "antd";
+import { Info, Plus } from "lucide-react";
 import { CustomFieldDefinition, FieldSurfaces } from "@/apis/custom-fields.api";
 import { BaseFieldDefinition } from "./custom-fields.constants";
 import { FieldsTable } from "./FieldsTable";
@@ -51,11 +52,19 @@ export const FieldsSectionCard: React.FC<FieldsSectionCardProps> = ({
           {categoryTag && (
             <p className="m-0 mb-1 text-[11px] font-medium uppercase leading-4 tracking-[0.09em] text-[#626E67]">{categoryTag}</p>
           )}
-          <h2 className="m-0 flex items-baseline gap-2 text-[15px] font-medium leading-6 text-[#12211A]">
+          <h2 className="m-0 flex items-center gap-2 text-[15px] font-medium leading-6 text-[#12211A]">
             {title}
+            <Tooltip title={description} trigger={["hover", "focus", "click"]}>
+              <button
+                type="button"
+                aria-label={`About ${title}`}
+                className="inline-flex h-6 w-6 !min-h-6 shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-gray-500 hover:text-gray-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003220]"
+              >
+                <Info size={15} aria-hidden="true" />
+              </button>
+            </Tooltip>
             <span className="text-xs font-normal tabular-nums text-[#626E67]">{count} field{count !== 1 ? "s" : ""}</span>
           </h2>
-          <p className="m-0 mt-0.5 max-w-[640px] text-xs leading-5 text-[#626E67]">{description}</p>
         </div>
 
         {showAddButton && (

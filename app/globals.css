@@ -450,6 +450,7 @@ body {
 .responsive-entity-detail > .shrink-0 > div:last-child { flex-shrink: 0; }
 @media (max-width: 1023px) {
   .responsive-settings { min-height: 400px; }
+  .responsive-settings.custom-fields-page { min-height: 0; }
   .route-workspace { min-height: 520px; }
   [aria-label="Syncnox setup wizard"] button { min-height: 44px; }
   .ant-picker-dropdown .ant-picker-panels { flex-wrap: wrap; max-width: calc(100vw - 16px); }
@@ -832,6 +833,8 @@ body {
 .ant-input, .ant-input-affix-wrapper, .ant-picker, .ant-input-number, .ant-select-outlined { box-shadow: none !important; }
 .ant-input:focus, .ant-input-focused, .ant-input-affix-wrapper-focused, .ant-picker-focused, .ant-input-number-focused,
 .ant-select-focused.ant-select-outlined { border-color: #2A8361 !important; box-shadow: inset 0 0 0 1px #2A8361 !important; }
+/* Keep the current value readable while a select is open, including Cascader and TreeSelect. */
+.ant-select-open .ant-select-content-has-value:not(.ant-select-content-has-search-value) { opacity: 1; }
 .ant-btn { box-shadow: none !important; }
 .ant-btn-variant-text:not(:disabled):hover { background: #F1F2F4 !important; }
 /* ADS dynamic table: quiet header, one rule under it, filter icons on hover */
@@ -1027,7 +1030,7 @@ body {
 @media (max-width: 520px) { .constraint-grid { grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1fr) 32px; } }
 .form-section .ant-form-item-extra { font-size: 12px; color: #626E67; margin-top: 4px; }
 
-/* One side gutter for every screen comes from the app shell (components/Layout/AppLayout.tsx): 16px on phones, 24px from 640px up.
+/* One side gutter for every screen comes from the app shell (components/Layout/AppLayout.tsx): 12px on phones, 16px from 640px up.
    Pages do not add their own side padding on top of it. */
 
 /* Plan toolbars on a phone: search takes the full row, the other filters share the next row equally. */
