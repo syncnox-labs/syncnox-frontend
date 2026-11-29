@@ -381,6 +381,7 @@ const TeamMemberForm = ({
                   }}
                 >
                   <BasicInformation
+                    onCodeChange={triggerAutoSave}
                     form={form}
                     scheduleBreak={scheduleBreak}
                     onScheduleBreakChange={(val) => {
@@ -457,6 +458,7 @@ const TeamMemberForm = ({
             ) : (
               // For non-driver roles, show only basic information (first 5 fields)
               <BasicInformation
+                    onCodeChange={triggerAutoSave}
                 form={form}
                 scheduleBreak={scheduleBreak}
                 onScheduleBreakChange={(val) => {

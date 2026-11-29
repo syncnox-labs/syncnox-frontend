@@ -112,9 +112,10 @@ export default function RouteETAModal({ plan, selection, onClose, onSaved }: {
         {stopName(stop.stop_type)}{stop.job_id ? ` · Job #${stop.job_id}` : ""} · now {savedTime.format("ddd, MMM D, h:mm A")}
       </div>}
     </div>}
-    onCancel={busy === "save" ? undefined : onClose} closable={busy !== "save"} maskClosable={!busy}
+    onCancel={busy === "save" ? undefined : onClose} closable={busy !== "save"} maskClosable={busy !== "save"}
     footer={<>
-      <Button disabled={Boolean(busy)} onClick={onClose}>Cancel</Button>
+      {/* Only a save in flight locks Cancel. While the stop loads, leaving is safe: the late answer is ignored. */}
+      <Button disabled={busy === "save"} onClick={onClose}>Cancel</Button>
       <Button type="primary" loading={busy === "save"} disabled={!source || !arrival || preview?.arrival !== arrival || Boolean(busy) || previewing || shift === 0} onClick={save}>Save new time</Button>
     </>}>
     {error && <Alert type="error" showIcon title="This change needs attention" description={error} className="mb-4" />}

@@ -117,8 +117,9 @@ export const ANALYTICS_WIDGETS: WidgetDefinition[] = [
             for (let h = 0; h <= 21; h++) { const s = counts[h] + counts[h + 1] + counts[h + 2]; if (s > bestSum) { bestSum = s; bestStart = h; } }
             const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
             const tiles = [
-              { k: "Busiest hour", v: hh(peak), n: `${busy} jobs start` },
-              { k: "Busiest 3 hours", v: `${hh(bestStart).slice(0, 2)}–${hh((bestStart + 3) % 24).slice(0, 2)}`, n: `${bestSum} jobs · ${Math.round((bestSum / jobs.length) * 100)}% of the day` },
+              // With no start times at all there is no busiest hour; say so instead of showing 00:00.
+              { k: "Busiest hour", v: busy > 0 ? hh(peak) : "–", n: busy > 0 ? `${busy} ${busy === 1 ? "job starts" : "jobs start"}` : "no start times" },
+              { k: "Busiest 3 hours", v: bestSum > 0 ? `${hh(bestStart).slice(0, 2)}–${hh((bestStart + 3) % 24).slice(0, 2)}` : "–", n: bestSum > 0 ? `${bestSum} jobs · ${Math.round((bestSum / jobs.length) * 100)}% of the day` : "" },
               { k: "Working span", v: first >= 0 ? `${last + 1 - first} hours` : "–", n: first >= 0 ? `${hh(first)} to ${last === 23 ? "midnight" : hh(last + 1)}` : "" },
               { k: "Jobs", v: jobs.length.toLocaleString(), n: untimed ? `${untimed} without a start time` : "all with a start time" },
             ];

@@ -78,9 +78,20 @@ export default function ScheduleView() {
     setLoading(true);
     try {
       const dates = Array.from({ length: days }, (_, offset) => date.add(offset, "day").format("YYYY-MM-DD"));
-      const responses = await Promise.all(dates.map((day) => fetchDriverSchedule(day)));
+      // The API returns trips by plan date. Yesterday's overnight trips still run after midnight, so fetch
+      // the day before too and keep only what is still going when the chosen day starts.
+      const dayStart = date.startOf("day");
+      const [before, ...responses] = await Promise.all([
+        // The extra day is a bonus: if it fails, the chosen days still show.
+        fetchDriverSchedule(date.subtract(1, "day").format("YYYY-MM-DD")).catch(() => ({ resources: [] as ResourceSchedule[] })),
+        ...dates.map((day) => fetchDriverSchedule(day)),
+      ]);
       if (ticket !== latest.current) return;
-      setResources(mergeDays(responses.map((response) => response.resources ?? [])));
+      const spill = (before.resources ?? []).map((resource) => ({
+        ...resource,
+        blocks: (resource.blocks ?? []).filter((block) => dayjs(block.end_time).isAfter(dayStart)),
+      }));
+      setResources(mergeDays([...responses.map((response) => response.resources ?? []), spill]));
     } catch (error) {
       if (ticket !== latest.current) return;
       console.error("Failed to fetch schedule:", error);

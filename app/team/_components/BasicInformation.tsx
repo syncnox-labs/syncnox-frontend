@@ -61,6 +61,8 @@ function shiftKind(shift: DayShift): "day" | "overnight" | "full" | null {
 
 interface BasicInformationProps {
   form: FormInstance;
+  /** Values set in code (Copy Mon, All day) do not fire onValuesChange; this saves them like an edit. Never creates a new member. */
+  onCodeChange?: () => void;
   scheduleBreak: boolean;
   onScheduleBreakChange: (checked: boolean) => void;
   isDriver: boolean;
@@ -76,6 +78,7 @@ interface BasicInformationProps {
 
 const BasicInformation = ({
   form,
+  onCodeChange,
   scheduleBreak,
   onScheduleBreakChange,
   isDriver,
@@ -118,7 +121,8 @@ const BasicInformation = ({
       };
     });
     form.setFieldsValue({ day_schedules: updated });
-    form.submit();
+    // Was form.submit(): on Add Team Member that created the person the moment Copy was pressed
+    onCodeChange?.();
   };
 
   // Where a driver's day starts or ends: one of the depots, or an address of their own
@@ -248,7 +252,7 @@ const BasicInformation = ({
                     // Setting a value in code does not count as an edit, so save it the same way "Copy Mon to All Days" does
                     const setAllDay = () => {
                       form.setFieldValue(["day_schedules", day.key], { ...schedule, start_time: dayjs("00:00", "HH:mm"), end_time: dayjs("23:59", "HH:mm") });
-                      form.submit();
+                      onCodeChange?.();
                     };
 
                     return (
@@ -332,7 +336,7 @@ const BasicInformation = ({
 
           <FormSection icon={Gauge} title="Limits and breaks" description="Caps the optimizer respects when it plans this driver's day.">
             <Form.Item label="Distance limit" name="max_distance" extra="The most this driver may travel in a day.">
-              <Input type="number" style={{ maxWidth: 180 }} min={0} addonAfter="km" />
+              <Input type="number" style={{ maxWidth: 180 }} min={0} suffix="km" />
             </Form.Item>
             <Form.Item name="allowed_overtime" valuePropName="checked" className="!mb-2">
               <Checkbox>Allowed Overtime</Checkbox>

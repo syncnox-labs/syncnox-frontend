@@ -122,7 +122,7 @@ const ServiceZonesSection: React.FC<ServiceZonesSectionProps> = ({
         <Alert
           type="info"
           showIcon
-          message="No service zones defined"
+          title="No service zones defined"
           description='Click the "+" button on the map to draw a service zone for this driver.'
           className="rounded-lg border-blue-100 bg-blue-50/50"
         />

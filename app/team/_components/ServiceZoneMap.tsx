@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useCallback, useRef, useEffect } from "react";
+import React, { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import {
   GoogleMap,
   useJsApiLoader,
@@ -11,6 +11,7 @@ import { GOOGLE_MAPS_LIBRARIES } from "@/components/GoogleMaps";
 import ZoneToolbar from "./ZoneToolbar";
 import DrawingStatusTip from "./DrawingStatusTip";
 import ZoneCountBadge from "./ZoneCountBadge";
+import { useDepotStore } from "@/store/depots.store";
 
 export interface ZonePolygon {
   id: string;
@@ -33,13 +34,25 @@ export const ZONE_COLORS = [
   "#E8D84B", // Yellow
 ];
 
-const defaultCenter = { lat: 20.5937, lng: 78.9629 }; // India center
+// Where the map opens: the driver's own zones, else the company's first depot, else the whole world.
+// It used to open on India for every company, so a US fleet had to pan across the globe first.
+const WORLD_VIEW = { center: { lat: 20, lng: 0 }, zoom: 2 };
+const DEPOT_ZOOM = 10;
 
 const ServiceZoneMap: React.FC<ServiceZoneMapProps> = ({
   zones,
   onZonesChange,
   readOnly = false,
 }) => {
+  const depots = useDepotStore((state) => state.depots);
+  const depotsFetched = useDepotStore((state) => state.hasFetched);
+  const fetchDepots = useDepotStore((state) => state.fetchDepots);
+  useEffect(() => { if (!depotsFetched) void fetchDepots(); }, [depotsFetched, fetchDepots]);
+  const spot = depots.map((d) => d.location).find((l) => l && Number.isFinite(l.lat) && Number.isFinite(l.lng) && !(l.lat === 0 && l.lng === 0));
+  const spotLat = spot?.lat; const spotLng = spot?.lng;
+  // Stable object: a new center on every render would snap the map back while the owner pans.
+  const start = useMemo(() => (spotLat !== undefined && spotLng !== undefined
+    ? { center: { lat: spotLat, lng: spotLng }, zoom: DEPOT_ZOOM } : WORLD_VIEW), [spotLat, spotLng]);
   const { isLoaded } = useJsApiLoader({
     id: "google-map-script",
     googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_API_KEY || "",
@@ -71,9 +84,22 @@ const ServiceZoneMap: React.FC<ServiceZoneMapProps> = ({
     });
   };
 
-  const onMapLoad = useCallback((map: google.maps.Map) => {
-    mapRef.current = map;
+  const [map, setMap] = useState<google.maps.Map | null>(null);
+  const onMapLoad = useCallback((loaded: google.maps.Map) => {
+    mapRef.current = loaded;
+    setMap(loaded);
   }, []);
+
+  // Saved zones win over the depot: show them all once, when they first appear. Later edits never move the map.
+  const framed = useRef(false);
+  useEffect(() => {
+    if (!map || framed.current || zones.length === 0) return;
+    const bounds = new google.maps.LatLngBounds();
+    zones.forEach((zone) => zone.paths.forEach((point) => bounds.extend(point)));
+    if (bounds.isEmpty()) return;
+    framed.current = true;
+    map.fitBounds(bounds, 40);
+  }, [map, zones]);
 
   const handlePolygonComplete = useCallback(
     (polygon: google.maps.Polygon) => {
@@ -170,8 +196,8 @@ const ServiceZoneMap: React.FC<ServiceZoneMapProps> = ({
 
       <GoogleMap
         mapContainerClassName="w-full h-[400px]"
-        center={defaultCenter}
-        zoom={5}
+        center={start.center}
+        zoom={start.zoom}
         onLoad={onMapLoad}
         options={{
           disableDefaultUI: true,
