@@ -74,8 +74,6 @@ const VehicleList = () => {
     return vehicles.filter((v) => !q || v.name.toLowerCase().includes(q));
   }, [vehicles, search]);
 
-  const noDriverCount = useMemo(() => vehicles.filter((v) => !v.team_member_id).length, [vehicles]);
-
   const toggleCheck = (id: number) => {
     setCheckedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
@@ -221,10 +219,8 @@ const VehicleList = () => {
 
           <div className="flex-1 overflow-y-auto custom-scrollbar">
             <div className="flex items-center justify-between px-3 py-1.5">
-              {/* Information only: how many vehicles, and how many have nobody assigned to drive them. */}
               <p className="text-xs text-[#626E67] m-0 tabular-nums">
                 {search.trim() ? `${filtered.length} of ${vehicles.length}` : vehicles.length} vehicle{vehicles.length !== 1 ? "s" : ""}
-                {noDriverCount > 0 && <span title="Plans can still give these vehicles to a driver trip by trip"> · {noDriverCount} without a regular driver</span>}
               </p>
               {filtered.length > 0 && (
                 <button
