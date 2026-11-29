@@ -186,7 +186,7 @@ const TeamList = () => {
             onClick={() => setAddModalOpen(true)}
             id="team-add-member-btn"
           >
-            Add Team Member
+            Add
           </Button>
         </div>
       </div>

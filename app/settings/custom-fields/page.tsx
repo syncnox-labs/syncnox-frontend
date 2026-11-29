@@ -413,7 +413,7 @@ export default function CustomFieldsSettingsPage() {
               setIsModalOpen(true);
             }}
           >
-            Add field
+            Add
           </ActionButton>
         </div>
       </div>

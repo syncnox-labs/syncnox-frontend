@@ -183,7 +183,7 @@ const VehicleList = () => {
             onClick={() => setAddModalOpen(true)}
             id="vehicle-add-btn"
           >
-            Add Vehicle
+            Add
           </Button>
         </div>
       </div>
