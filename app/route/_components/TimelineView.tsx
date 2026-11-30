@@ -469,6 +469,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({
   const [savingShiftTeamId, setSavingShiftTeamId] = useState<number | null>(null);
   const [confirmingShiftTeamId, setConfirmingShiftTeamId] = useState<number | null>(null);
   const [openStopTooltipKey, setOpenStopTooltipKey] = useState<string | null>(null);
+  const [expandedStopTooltipKey, setExpandedStopTooltipKey] = useState<string | null>(null);
   const [overlappingStops, setOverlappingStops] = useState<{ routeIndex: number; groups: GroupedStop[] } | null>(null);
   const [driverOrder, setDriverOrder] = useState<{ planId: number | string | undefined; keys: string[] }>({ planId, keys: [] });
   const [draggedDriver, setDraggedDriver] = useState<string | null>(null);
@@ -3224,6 +3225,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({
                                 const toneColor = (tone?: string) => tone === "bad" ? "#C9372C" : tone === "warn" ? "#B38600" : "#1F845A";
                                 const SHOWN = 4;
                                 const stopTooltipKey = `${routeIndex}-${groupIndex}`;
+                                const passengersExpanded = expandedStopTooltipKey === stopTooltipKey;
                                 const tooltipContent = (
                                   <div className="lang pointer-events-auto select-text w-[300px] text-[#12211A]">
                                     {simultaneousOffset !== undefined && <p className="m-0 mb-2 text-[12px] text-[#626E67]">Several stops share this time. Click to choose one.</p>}
@@ -3264,8 +3266,8 @@ const TimelineView: React.FC<TimelineViewProps> = ({
                                     {isStopNew && <p className="m-0 mt-2 text-[12px] text-[#0B5D3B]">New since the last optimization</p>}
 
                                     {/* 4 · Who */}
-                                    {people.length > 0 && <ul className="m-0 mt-2.5 list-none border-t border-[#E3E8E5] p-0" aria-label="Passengers at this stop">
-                                      {people.slice(0, SHOWN).map((x: any, i: number) => {
+                                    {people.length > 0 && <ul className={`m-0 mt-2.5 list-none border-t border-[#E3E8E5] p-0 ${passengersExpanded ? "max-h-48 overflow-y-auto" : ""}`} aria-label="Passengers at this stop">
+                                      {(passengersExpanded ? people : people.slice(0, SHOWN)).map((x: any, i: number) => {
                                         const candName = getCandidateName(x);
                                         const numJobId = Number(x.job_id || x.id || x.job?.id) || null;
                                         const isPendingDelete = numJobId ? pendingDeletedJobIds.has(numJobId) : false;
@@ -3296,7 +3298,12 @@ const TimelineView: React.FC<TimelineViewProps> = ({
                                           )}
                                         </li>;
                                       })}
-                                      {people.length > SHOWN && <li className="pt-1.5 text-[12px] text-[#626E67]">+{people.length - SHOWN} more · click the stop to see all</li>}
+                                      {people.length > SHOWN && <li className="pt-1.5 text-[12px]">
+                                        <button type="button" aria-expanded={passengersExpanded} onClick={(e) => { e.stopPropagation(); setExpandedStopTooltipKey(passengersExpanded ? null : stopTooltipKey); }}
+                                          className="cursor-pointer border-0 bg-transparent p-0 text-[#0B5D3B] hover:underline">
+                                          {passengersExpanded ? "Show less" : `+${people.length - SHOWN} more · see all`}
+                                        </button>
+                                      </li>}
                                     </ul>}
 
                                     {/* 5 · Facts: one labelled line each, same icon column, values aligned */}
@@ -3355,6 +3362,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({
                                     handleStopItemClick(e as unknown as React.MouseEvent);
                                   };
                                   const handleStopItemClick = (e: React.MouseEvent) => {
+                                    setExpandedStopTooltipKey(null);
                                     // The hover card would otherwise stay open on top of the stop card that opens now.
                                     setOpenStopTooltipKey(null);
                                     if (e.shiftKey || e.metaKey || e.ctrlKey) {
@@ -3416,9 +3424,10 @@ const TimelineView: React.FC<TimelineViewProps> = ({
                                         title={tooltipContent}
                                         color="#ffffff"
                                         open={openStopTooltipKey === stopTooltipKey}
-                                        onOpenChange={(open) =>
-                                          setOpenStopTooltipKey(open ? stopTooltipKey : null)
-                                        }
+                                        onOpenChange={(open) => {
+                                          setOpenStopTooltipKey(open ? stopTooltipKey : null);
+                                          setExpandedStopTooltipKey(null);
+                                        }}
                                         overlayStyle={{ maxWidth: "none" }}
                                         overlayInnerStyle={{
                                           maxWidth: "none",
@@ -3520,9 +3529,10 @@ const TimelineView: React.FC<TimelineViewProps> = ({
                                         title={tooltipContent}
                                         color="#ffffff"
                                         open={openStopTooltipKey === stopTooltipKey}
-                                        onOpenChange={(open) =>
-                                          setOpenStopTooltipKey(open ? stopTooltipKey : null)
-                                        }
+                                        onOpenChange={(open) => {
+                                          setOpenStopTooltipKey(open ? stopTooltipKey : null);
+                                          setExpandedStopTooltipKey(null);
+                                        }}
                                         overlayStyle={{ maxWidth: "none" }}
                                         overlayInnerStyle={{
                                           maxWidth: "none",
@@ -3579,9 +3589,10 @@ const TimelineView: React.FC<TimelineViewProps> = ({
                                       title={tooltipContent}
                                       color="#ffffff"
                                       open={openStopTooltipKey === stopTooltipKey}
-                                      onOpenChange={(open) =>
-                                        setOpenStopTooltipKey(open ? stopTooltipKey : null)
-                                      }
+                                      onOpenChange={(open) => {
+                                        setOpenStopTooltipKey(open ? stopTooltipKey : null);
+                                        setExpandedStopTooltipKey(null);
+                                      }}
                                       overlayStyle={{ maxWidth: "none" }}
                                       overlayInnerStyle={{
                                         maxWidth: "none",
