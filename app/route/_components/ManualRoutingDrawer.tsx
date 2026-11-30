@@ -149,7 +149,7 @@ export default function ManualRoutingDrawer({ plan }: { plan: Route }) {
     (!["edit", "split", "merge", "delete"].includes(proposal.action) || selectedRoute) &&
     (proposal.action !== "merge" || proposal.merge_route_index !== undefined) &&
     (proposal.action === "delete" || proposal.action === "merge" || proposal.action === "create" || proposal.action === "edit" || proposal.job_ids.length));
-  const titles: Record<ManualRoutingRequest["action"], string> = { assign: "Assign jobs", create: "Create a route", edit: "Edit route", split: "Split into a new route", merge: "Merge routes", delete: "Delete route", waiting: "Edit waiting time" };
+  const titles: Record<ManualRoutingRequest["action"], string> = { assign: "Assign jobs", create: "Create a route", edit: "Edit route", split: "Split into a new route", merge: "Merge routes", delete: "Delete route", waiting: "Edit waiting time", move_pickup: "Move pickup" };
 
   const persist = async (checked: ManualRoutingPreview, token: string) => {
     if (saveInProgress.current) return false;
@@ -203,7 +203,7 @@ export default function ManualRoutingDrawer({ plan }: { plan: Route }) {
     </Field>;
   };
 
-  const actionLabels: Record<ManualRoutingRequest["action"], string> = { assign: "Assign jobs", create: "Create route", edit: "Save changes", split: "Split route", merge: "Merge routes", delete: "Delete route", waiting: "Save waiting time" };
+  const actionLabels: Record<ManualRoutingRequest["action"], string> = { assign: "Assign jobs", create: "Create route", edit: "Save changes", split: "Split route", merge: "Merge routes", delete: "Delete route", waiting: "Save waiting time", move_pickup: "Move pickup" };
   const actionHelp: Record<"edit" | "split" | "merge" | "delete", string> = {
     edit: "Change the driver, vehicle or jobs on this trip.",
     split: "Move selected jobs to a separate trip.",

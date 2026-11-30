@@ -53,6 +53,7 @@ interface JobDetailsCardProps {
   onEditETA?: (kind: "pickup" | "dropoff" | "arrival", arrival: string) => void;
   onEditVehicle?: () => void;
   onMergeAdjacentRoute?: () => void;
+  onMovePickup?: () => void;
   vehicleName?: string | null;
   isFullscreen?: boolean;
   /** False before the plan is shared or before its day: completing or skipping a stop cannot have happened yet. */
@@ -118,9 +119,12 @@ const Field: React.FC<{
   </div>
 );
 
-const DetailSection = ({ title, badge, children, compact = false }: { title: string; badge?: React.ReactNode; children: React.ReactNode; compact?: boolean }) => (
+const DetailSection = ({ title, badge, action, children, compact = false }: { title: string; badge?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; compact?: boolean }) => (
   <section className={`${compact ? "space-y-2 pb-4" : "space-y-3 pb-4"} border-b border-[#E3E8E5] last:border-0 last:pb-0`} aria-label={title}>
-    <h3 className="m-0 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-[#626E67]">{title}{badge}</h3>
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="m-0 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-[#626E67]">{title}{badge}</h3>
+      {action}
+    </div>
     {children}
   </section>
 );
@@ -185,6 +189,7 @@ const JobDetailsCard: React.FC<JobDetailsCardProps> = ({
   onEditETA,
   onEditVehicle,
   onMergeAdjacentRoute,
+  onMovePickup,
   vehicleName,
   isFullscreen = false,
   runDayActionsReady = true,
@@ -505,7 +510,15 @@ const JobDetailsCard: React.FC<JobDetailsCardProps> = ({
     }
     const needed = Number(reachBeforeMinutes);
     const hasRule = Number.isFinite(needed) && needed > 0;
+    if (journeyStops.dropoff?.manual_arrival_allowed && dayjs(at).isAfter(goal)) {
+      const minutesLate = Math.ceil(dayjs(at).diff(goal, "second") / 60);
+      return { tone: "bad" as const, text: `Arrives ${minutesText(minutesLate)} after the shift starts at ${shiftClock}` };
+    }
     if (gap < 0) return { tone: "bad" as const, text: `Arrives ${minutesText(-gap)} after the shift starts at ${shiftClock}` };
+    if (journeyStops.dropoff?.manual_arrival_allowed) {
+      if (gap === 0) return { tone: "ok" as const, text: `Arrives at the ${shiftClock} shift start` };
+      return { tone: "ok" as const, text: `Arrives ${minutesText(gap)} before the ${shiftClock} shift${hasRule ? ` (${needed} min preferred)` : ""}` };
+    }
     if (hasRule && gap < needed) return { tone: "bad" as const, text: `Arrives ${minutesText(gap)} before the ${shiftClock} shift; ${needed} min are needed` };
     return { tone: "ok" as const, text: `Arrives ${minutesText(gap)} before the ${shiftClock} shift${hasRule ? ` (${needed} min needed)` : ""}` };
   })();
@@ -1083,7 +1096,8 @@ const JobDetailsCard: React.FC<JobDetailsCardProps> = ({
               </div>
             )}
 
-            <DetailSection title="Journey" badge={legBadge} compact>
+            <DetailSection title="Journey" badge={legBadge} compact
+              action={onMovePickup && <Button size="small" onClick={onMovePickup}>Move pickup later</Button>}>
               <ol className="m-0 list-none p-0">
               {([
                 { key: "pickup", title: "Pickup", selected: isPickupStop, address: pickUpAddress,
