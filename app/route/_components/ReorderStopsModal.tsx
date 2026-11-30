@@ -42,6 +42,7 @@ interface ReorderStopsModalProps {
     orderedStops?: any[]
   ) => Promise<void> | void;
   onRemoveStop?: (routeIndex: number, jobId: number) => Promise<void> | void;
+  onMovePickup?: (routeIndex: number, jobId: number) => void;
 }
 
 const ReorderStopsModal: React.FC<ReorderStopsModalProps> = ({
@@ -53,6 +54,7 @@ const ReorderStopsModal: React.FC<ReorderStopsModalProps> = ({
   onSave,
   onSaveAndReOptimize,
   onRemoveStop,
+  onMovePickup,
 }) => {
   const [searchTerm, setSearchTerm] = useState("");
   const [stopsList, setStopsList] = useState<ReorderStopItem[]>([]);
@@ -434,6 +436,7 @@ const ReorderStopsModal: React.FC<ReorderStopsModalProps> = ({
                     title={moved ? "Planned time before this change" : "Planned time"}>
                     {formatTime12h(stopItem.arrival_time)}{moved && <span className="block text-[11px]">was</span>}
                   </span>}
+                  {isPickup && onMovePickup && routeIndex !== null && <Button size="small" disabled={busy} onClick={() => onMovePickup(routeIndex, stopItem.job_id)}>Move pickup later</Button>}
                   <span className="flex shrink-0 items-center border-l border-[#E3E8E5] pl-1">
                     <Button type="text" size="small" icon={<ArrowUpOutlined />} disabled={busy || actualIndex === 0}
                       aria-label={`Move stop ${actualIndex + 1} up`} title="Move up" onClick={() => moveUp(actualIndex)} />

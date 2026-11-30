@@ -9,9 +9,10 @@ export interface ManualJobUpdate {
   pickup?: RoutePoint; dropoff?: RoutePoint;
 }
 export interface ManualRoutingRequest {
-  action: "assign" | "create" | "edit" | "delete" | "split" | "merge" | "waiting";
+  action: "assign" | "create" | "edit" | "delete" | "split" | "merge" | "waiting" | "move_pickup";
   placement?: "auto" | "existing" | "new";
   route_index?: number; merge_route_index?: number; driver_id?: number; vehicle_id?: number;
+  pickup_job_id?: number; after_job_id?: number; after_stop_type?: "pickup" | "dropoff" | "job";
   waiting_after_stop_index?: number; waiting_seconds?: number; waiting_side?: "left" | "right";
   expected_driver_name?: string;
   job_ids: number[]; name?: string; start_point?: RoutePoint; end_point?: RoutePoint;

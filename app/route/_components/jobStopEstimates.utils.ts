@@ -10,6 +10,7 @@ export interface JobTimingStop {
   actual_arrival_time?: string | null;
   actual_departure_time?: string | null;
   actual_timezone?: string;
+  manual_arrival_allowed?: boolean;
 }
 
 const role = (stop?: JobTimingStop | null) => {

@@ -100,6 +100,7 @@ interface TimelineViewProps {
   onReverseRoute?: (routeIndex: number) => void;
   onReOptimize?: (routeIndex: number) => void;
   pendingRouteIndices?: ReadonlySet<number>;
+  onMovePickup?: (routeIndex: number, jobId: number) => void;
   onReorderStops?: (
     routeIndex: number,
     orderedJobIds: number[],
@@ -437,6 +438,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({
   onReOptimize,
   pendingRouteIndices,
   onReorderStops,
+  onMovePickup,
   onSaveAndReOptimize,
   onRemoveStop,
   focusedRouteIndex = null,
@@ -3713,6 +3715,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({
         }}
         onSaveAndReOptimize={onSaveAndReOptimize}
         onRemoveStop={onRemoveStop}
+        onMovePickup={onMovePickup ? (index, jobId) => { setReorderModalRouteIndex(null); onMovePickup(index, jobId); } : undefined}
       />
 
       {/* Transfer Stops Dedicated Modal */}

@@ -61,6 +61,7 @@ import type { StopMoveSelection } from "@/types/routes.type";
 import type { TripMoveSelection } from "./tripMove.utils";
 import PendingOptimizationIndicator from "./PendingOptimizationIndicator";
 import ManualRoutingDrawer from "./ManualRoutingDrawer";
+import MovePickupModal from "./MovePickupModal";
 import RouteWaitingModal from "./RouteWaitingModal";
 import OptimizationProgress from "@/components/OptimizationProgress";
 import RouteETAModal, { type ETASelection } from "./RouteETAModal";
@@ -397,6 +398,7 @@ const OptimizationView = ({
     isUnassigned?: boolean;
   } | null>(null);
 
+  const [pickupMove, setPickupMove] = useState<{ routeIndex: number; jobId: number } | null>(null);
   const [selectedMarkerId, setSelectedMarkerId] = useState<
     string | number | null
   >(null);
@@ -2497,6 +2499,7 @@ const OptimizationView = ({
                     onReverseRoute={handleReverseRoute}
                     onReOptimize={handleReOptimize}
                     pendingRouteIndices={pendingRouteIndices}
+                    onMovePickup={(routeIndex, jobId) => setPickupMove({ routeIndex, jobId })}
                     onReorderStops={handleReorderStops}
                     onSaveAndReOptimize={(routeIndex: number, ...rest: any[]) => {
                       setProgressInfo({ title: `Saving the order and re-optimizing ${route.result?.routes?.[routeIndex]?.team_member_name ?? "the trip"}`,
@@ -2880,6 +2883,7 @@ const OptimizationView = ({
                 const index = stops.indexOf(selected);
                 return index >= 0 && (selected.stop_type === "depot_start" || (index === 0 && selected.stop_type !== "depot_end"));
               })() ? () => setChangeVehicleRouteIndex(selectedDrawerJob.routeIndex!) : undefined}
+            onMovePickup={!selectedDrawerJob.isUnassigned && selectedDrawerJob.routeIndex !== undefined && selectedDrawerJob.stopData?.job_id && ["pickup", "pick_up"].includes(selectedDrawerJob.stopData?.stop_type) ? () => setPickupMove({ routeIndex: selectedDrawerJob.routeIndex!, jobId: selectedDrawerJob.stopData.job_id }) : undefined}
             onShowLocation={handleShowJobLocation}
             onMergeAdjacentRoute={!isOptimizing && !isMovingTrip && (route.status === "completed" || route.status === "failed")
               && selectedDrawerJob.routeIndex !== undefined && !selectedDrawerJob.isUnassigned
@@ -2940,6 +2944,7 @@ const OptimizationView = ({
 
       {/* Route Export Preview Modal */}
       <ManualRoutingDrawer plan={route} />
+      <MovePickupModal plan={route} selection={pickupMove} onClose={() => setPickupMove(null)} />
       <RouteWaitingModal plan={route} selection={waitingSelection} onClose={() => setWaitingSelection(null)} />
       <CandidateMessagesModal selection={messageSelection} onClose={() => setMessageSelection(null)} />
       <RouteETAModal plan={route} selection={etaSelection} onClose={() => setETASelection(null)}
