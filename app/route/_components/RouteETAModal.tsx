@@ -21,7 +21,7 @@ export default function RouteETAModal({ plan, selection, onClose, onSaved }: {
   const [value, setValue] = useState<Dayjs | null>(null);
   const [busy, setBusy] = useState<"load" | "save" | null>(null);
   const [error, setError] = useState<string>();
-  const [preview, setPreview] = useState<{ arrival: string; stops: Routes["stops"]; conflicts: ETAConflict[] } | null>(null);
+  const [preview, setPreview] = useState<{ arrival: string; stops: Routes["stops"]; conflicts: ETAConflict[]; originalIndices: number[] } | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [previewAttempt, setPreviewAttempt] = useState(0);
   const session = useRef(0);
@@ -65,7 +65,7 @@ export default function RouteETAModal({ plan, selection, onClose, onSaved }: {
     setPreview(null); setPreviewing(true);
     const timer = setTimeout(() => {
       previewRouteETA(source.requestId, source.routeIndex, source.stopIndex, arrival, source.route)
-        .then(result => { if (active) { setError(undefined); setPreview({ arrival, stops: result.stops, conflicts: result.conflicts ?? [] }); } })
+        .then(result => { if (active) { setError(undefined); setPreview({ arrival, stops: result.stops, conflicts: result.conflicts ?? [], originalIndices: result.original_indices ?? result.stops.map((_, index) => index) }); } })
         .catch(reason => { if (active) setError(manualRoutingError(reason)); })
         .finally(() => { if (active) setPreviewing(false); });
     }, 250);
@@ -100,6 +100,7 @@ export default function RouteETAModal({ plan, selection, onClose, onSaved }: {
     depot_start: "Trip start", depot_end: "Trip end", depot: "Depot", break: "Break" } as Record<string, string>)[type]
     ?? type.replaceAll("_", " ");
   const savedTime = stop ? dayjs(stop.arrival_time) : null;
+  const reorders = Boolean(preview && preview.originalIndices.some((original, index) => original !== index));
   // Minutes, as the picker shows them: saved times can carry seconds the user never sees.
   const shift = value && savedTime ? Math.round(value.startOf("minute").diff(savedTime.startOf("minute"), "minute")) : 0;
   const nudge = (minutes: number) => { if (value) { setValue(value.add(minutes, "minute")); setError(undefined); } };
@@ -116,7 +117,7 @@ export default function RouteETAModal({ plan, selection, onClose, onSaved }: {
     footer={<>
       {/* Only a save in flight locks Cancel. While the stop loads, leaving is safe: the late answer is ignored. */}
       <Button disabled={busy === "save"} onClick={onClose}>Cancel</Button>
-      <Button type="primary" loading={busy === "save"} disabled={!source || !arrival || preview?.arrival !== arrival || Boolean(busy) || previewing || shift === 0} onClick={save}>Save new time</Button>
+      <Button type="primary" loading={busy === "save"} disabled={!source || !arrival || preview?.arrival !== arrival || Boolean(busy) || previewing || (shift === 0 && !reorders)} onClick={save}>Save new time</Button>
     </>}>
     {error && <Alert type="error" showIcon title="This change needs attention" description={error} className="mb-4" />}
     {busy === "load" && <div className="py-6 text-center"><Spin /></div>}
@@ -142,7 +143,7 @@ export default function RouteETAModal({ plan, selection, onClose, onSaved }: {
         </div>
         <p className="mt-2 text-[12px] text-[#626E67]">
           {shift === 0 ? "Same as now." : <span className={shift > 0 ? "text-[#12211A]" : "text-[#12211A]"}>{signed(shift)} from the current time.</span>}
-          {" "}Times are in the route&apos;s local time. Stops after this one move with it when needed; the driver may wait if a return passenger&apos;s shift has not ended.
+          {" "}Times are in the route&apos;s local time. Moving past another stop changes the stop order; otherwise, following times move with this stop when needed.
         </p>
       </div>
       {shift !== 0 && previewing && <div className="text-[12px] text-[#626E67]"><Spin size="small" /> Checking the stops after this one…</div>}
@@ -162,16 +163,21 @@ export default function RouteETAModal({ plan, selection, onClose, onSaved }: {
             </p>;
           })}
         </div>} />}
-      {shift !== 0 && preview && preview.arrival === arrival && (() => {
-        const rows = source.route.stops.slice(source.stopIndex).map((item, index) => {
-          const before = dayjs(item.arrival_time), after = dayjs(preview.stops[source.stopIndex + index].arrival_time);
-          return { item, before, after, delta: Math.round(after.startOf("minute").diff(before.startOf("minute"), "minute")), first: index === 0 };
-        });
+      {preview?.arrival === arrival && reorders && <Alert type="warning" showIcon
+        title="Stop order will change" description="The route will need review and optimization before sharing. The table shows the new order." />}
+      {(shift !== 0 || reorders) && preview && preview.arrival === arrival && (() => {
+        const reordered = preview.originalIndices.some((original, index) => original !== index);
+        const rows = preview.stops.map((updated, index) => {
+          const originalIndex = preview.originalIndices[index];
+          const item = source.route.stops[originalIndex];
+          const before = dayjs(item.arrival_time), after = dayjs(updated.arrival_time);
+          return { item, before, after, delta: Math.round(after.startOf("minute").diff(before.startOf("minute"), "minute")), first: originalIndex === source.stopIndex, originalIndex };
+        }).filter(row => reordered || row.originalIndex >= source.stopIndex);
         const moved = rows.filter(row => row.delta !== 0).length;
         return <div>
           <div className="mb-1.5 flex items-baseline justify-between">
             <span className="text-[11px] font-medium uppercase tracking-wide text-[#626E67]">What changes</span>
-            <span className="text-[12px] text-[#4A5750]">{moved === 0 ? "No stop moves" : `${moved} of ${rows.length} stops move`}</span>
+            <span className="text-[12px] text-[#4A5750]">{reordered ? "New stop order" : moved === 0 ? "No stop moves" : `${moved} of ${rows.length} stops move`}</span>
           </div>
           <div className="max-h-56 overflow-auto custom-scrollbar border border-[#E3E8E5]">
             <table className="w-full text-left text-[12px]"><thead className="sticky top-0 bg-[#F3F6F4] text-[11px] text-[#626E67]"><tr>
