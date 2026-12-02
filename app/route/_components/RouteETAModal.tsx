@@ -117,7 +117,7 @@ export default function RouteETAModal({ plan, selection, onClose, onSaved }: {
     footer={<>
       {/* Only a save in flight locks Cancel. While the stop loads, leaving is safe: the late answer is ignored. */}
       <Button disabled={busy === "save"} onClick={onClose}>Cancel</Button>
-      <Button type="primary" loading={busy === "save"} disabled={!source || !arrival || preview?.arrival !== arrival || Boolean(busy) || previewing || (shift === 0 && !reorders)} onClick={save}>Save new time</Button>
+      <Button type="primary" loading={busy === "save"} disabled={!source || !arrival || preview?.arrival !== arrival || Boolean(busy) || previewing || Boolean(preview.conflicts.length) || (shift === 0 && !reorders)} onClick={save}>Save new time</Button>
     </>}>
     {error && <Alert type="error" showIcon title="This change needs attention" description={error} className="mb-4" />}
     {busy === "load" && <div className="py-6 text-center"><Spin /></div>}
@@ -143,14 +143,14 @@ export default function RouteETAModal({ plan, selection, onClose, onSaved }: {
         </div>
         <p className="mt-2 text-[12px] text-[#626E67]">
           {shift === 0 ? "Same as now." : <span className={shift > 0 ? "text-[#12211A]" : "text-[#12211A]"}>{signed(shift)} from the current time.</span>}
-          {" "}Times are in the route&apos;s local time. Moving past another stop changes the stop order; otherwise, following times move with this stop when needed.
+          {" "}Times are in the route&apos;s local time. Moving past another stop changes the stop order; otherwise, following stops in the same trip move with this stop when needed.
         </p>
       </div>
       {shift !== 0 && previewing && <div className="text-[12px] text-[#626E67]"><Spin size="small" /> Checking the stops after this one…</div>}
       {shift !== 0 && preview?.arrival === arrival && (preview.conflicts?.length ?? 0) > 0 && <Alert type="warning" showIcon
         title={preview.conflicts.some(conflict => conflict.out_of_order) ? "The new time is before the previous stop" : "The new time leaves less travel time than estimated"}
         description={<div>
-          <p>You can still save it. The stop order stays the same, and the times after it adjust as shown below.</p>
+          <p>Choose a time that leaves enough time for travel and service before saving.</p>
           {preview.conflicts.map(conflict => {
             const previous = source.route.stops[conflict.previous_stop_index];
             return <p key={conflict.stop_index}>
