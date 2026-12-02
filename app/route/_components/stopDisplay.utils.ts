@@ -130,7 +130,8 @@ export function getRouteStopDisplay<T extends DisplayStop>(route: {
   is_team_leader?: boolean;
 }) {
   const groups = groupStopsByLocation(route.stops || []).filter(
-    group => !isRedundantLeaderClientStart(route, group.firstRawIndex),
+    group => !["work_start", "work_end"].includes(group.representative.stop_type || "")
+      && !isRedundantLeaderClientStart(route, group.firstRawIndex),
   );
   const byRawIndex = new Map<number, GroupedStop<T>>();
   let number = 0;

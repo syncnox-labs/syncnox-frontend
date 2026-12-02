@@ -19,6 +19,19 @@ const { groupStopsByLocation } = helpers;
 const stop = { leg: "GO", stop_type: "pickup", latitude: 45.5, longitude: -73.5,
   arrival_time: "2026-09-04T05:00:00", job_id: 1 };
 
+test("work boundaries do not create markers or consume stop numbers", () => {
+  const stops = [{ ...stop, stop_type: "depot_start", job_id: null }, stop,
+    { ...stop, stop_type: "work_start", job_id: null, arrival_time: "2026-09-04T08:00:00" },
+    { ...stop, stop_type: "work_end", job_id: null, arrival_time: "2026-09-04T16:00:00" },
+    { ...stop, stop_type: "dropoff", job_id: 2, arrival_time: "2026-09-04T17:00:00" }];
+  const { groups, byRawIndex } = helpers.getRouteStopDisplay({ stops, is_team_leader: true });
+  assert.deepEqual(groups.map(group => group.displayStopNumber), [0, 1, 2]);
+  assert.deepEqual(groups.map(group => group.firstRawIndex), [0, 1, 4]);
+  assert.equal(byRawIndex.has(2), false);
+  assert.equal(byRawIndex.get(4).representative.job_id, 2);
+  assert.equal(stops.length, 5);
+});
+
 test("one physical visit groups passengers and preserves raw indices", () => {
   const stops = [stop, { ...stop, job_id: 2 }, { ...stop, longitude: -73.6, job_id: 3 }];
   const groups = groupStopsByLocation(stops);
