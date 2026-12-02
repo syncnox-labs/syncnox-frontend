@@ -303,17 +303,18 @@ export default function AssignJobsModal({ plan }: { plan: Route }) {
         description="Select a driver to review the extra working time needed." />}
       {availabilityReady && !canCheck && !needsDriverChoice && !requiredDriverBlocked && !chooseExtraHoursDriver && <Alert type="info" showIcon title="No available match"
         description={<div>
-          <p className="mb-1">No driver and vehicle match these job times.</p>
+          <p className="mb-1">No driver and vehicle passed the initial availability check.</p>
           {/* Say which driver the job is tied to, when it is: that is usually the reason nobody matches. */}
-          {requiredJobs.slice(0, 3).map(job => <p key={job.id} className="mb-1">Job #{job.id} requires <strong>{job.required_driver_name}</strong>.
+          {requiredJobs.slice(0, 3).map(job => <p key={job.id} className="mb-1">Job #{job.id} {job.team_leader_name ? "belongs to team leader" : "requires"} <strong>{job.required_driver_name}</strong>.
             {job.required_driver_issue === "no_matching_qualifications" && <> No vehicle matches this driver’s saved driving qualifications.</>}
             {job.required_driver_issue === "not_active" && <> This driver is not active.</>}
             {job.required_driver_issue === "no_vehicles" && <> No vehicles are listed in the fleet.</>}
+            {job.team_leader_name && <> The required-driver option does not change the TEAM LEADER field. To assign this job to another driver, edit its team leader first.</>}
           </p>)}
           {requiredJobs.length > 3 && <p className="mb-1">{requiredJobs.length - 3} more selected jobs have a required driver.</p>}
           {/* The ways around a block all live in More options. Say which are already on, and offer the rest in one click. */}
           {(() => {
-            const canAllowDriver = requiredJobs.length > 0 && !changeFixedDriver;
+            const canAllowDriver = requiredJobs.some(job => !job.team_leader_name) && !changeFixedDriver;
             const canAddTime = !includeExtraHours;
             const canAnyTrip = placement !== "auto";
             const tried = [
@@ -327,7 +328,7 @@ export default function AssignJobsModal({ plan }: { plan: Route }) {
                 {canAllowDriver && <Button size="small" disabled={busy === "save"} onClick={() => { invalidate(); setChangeFixedDriver(true); setAdvanced(["options"]); }}>Allow another driver</Button>}
                 {canAddTime && <Button size="small" disabled={busy === "save"} onClick={() => { invalidate(); setIncludeExtraHours(true); setAdvanced(["options"]); }}>Include drivers who need extra time</Button>}
                 {canAnyTrip && <Button size="small" disabled={busy === "save"} onClick={() => { invalidate(); setPlacement("auto"); setRouteIndex(undefined); setVehicleId(undefined); }}>Let Syncnox choose the trip</Button>}
-              </div> : <p className="mb-0 mt-1">
+              </div> : !requiredJobs.some(job => job.team_leader_name) && <p className="mb-0 mt-1">
                 These did not find a driver and vehicle either, so {jobIds.length === 1 ? "this job" : "these jobs"} cannot be assigned from this window as the plan stands.
                 You can close it and add a driver or vehicle to the plan, change the job’s time, or use Create route.
               </p>}

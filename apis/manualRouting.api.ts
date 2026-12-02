@@ -28,7 +28,7 @@ export interface ManualRoutingPreview {
 export interface ManualJobSummary {
   id: number; name: string; job_type: string; template_type?: string;
   start_hour?: string | null; end_hour?: string | null; pickup?: RoutePoint | null; dropoff?: RoutePoint | null;
-  required_driver_name?: string | null;
+  required_driver_name?: string | null; team_leader_name?: string | null;
   required_driver_issue?: "not_active" | "no_vehicles" | "no_matching_qualifications" | null;
 }
 export interface ManualRoutingContext {
