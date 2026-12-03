@@ -38,7 +38,6 @@ test("return manifest includes the reference fields and uses saved journey addre
   const row = rows[0];
   assert.equal(row.candidateId, "008997");
   assert.equal(row.candidateName, "Gul Rabab");
-  assert.equal(row.candidatePhone, "+1 (514) 555-0100");
   assert.equal(row.clientName, "Tenzo Sushi");
   assert.equal(row.pickupType, "Round Trip");
   assert.equal(row.shift, "Evening");
@@ -77,23 +76,22 @@ test("combined legacy routes keep the GO and RETURN of the same job separate", (
   ]);
 });
 
-test("multiple passengers at the same stop retain individual contacts and pickup order", () => {
+test("multiple passengers at the same stop retain their names and pickup order", () => {
   const { job, route } = fixture();
   route.stops = [stop("pickup", "2026-11-05T16:00:00", 2, "Client"), stop("pickup", "2026-11-05T16:00:00", 1, "Client"),
     stop("dropoff", "2026-11-05T17:00:00", 1, "Home 1"), stop("dropoff", "2026-11-05T17:30:00", 2, "Home 2")];
-  const second = { ...job, id: 2, candidate_name: "Second passenger", candidate_phone: "+1 555 0200" };
+  const second = { ...job, id: 2, candidate_name: "Second passenger" };
   const rows = helpers.prepareShuttleManifest(route, new Map([[1, job], [2, second]]), "2026-11-05");
   assert.deepEqual(rows.map(row => [row.jobId, row.sequence]), [[2, 1], [1, 2]]);
-  assert.equal(rows[0].candidatePhone, "+1 555 0200");
+  assert.equal(rows[0].candidateName, "Second passenger");
   assert.equal(rows[0].dropoffLocation, "Home 2");
 });
 
-test("incomplete and missing bookings stay visible without fabricated times or contacts", () => {
+test("incomplete and missing bookings stay visible without fabricated times", () => {
   const route = { leg: "GO", stops: [stop("pickup", "", 1, "Station"), stop("dropoff", "2026-11-05T17:00:00", 2, "Client")] };
   const rows = helpers.prepareShuttleManifest(route, new Map(), "2026-11-05");
   assert.equal(rows.length, 2);
   assert.equal(rows[0].pickupTime, "Not scheduled");
-  assert.equal(rows[0].candidatePhone, "");
   assert.equal(rows[1].pickupTime, "Not scheduled");
   assert.equal(rows[1].dropoffTime, "5:00 PM");
   assert.equal(rows[0].shift, "");
@@ -143,14 +141,15 @@ test("complete booking fetch batches IDs beyond the default page and rejects mis
   await assert.rejects(helpers.loadManifestJobs([1], async () => { throw new Error("Unavailable"); }), /Unavailable/);
 });
 
-test("manifest renders all fields and escapes imported content using the existing Ant Design theme", () => {
+test("manifest omits the candidate phone number and escapes imported content", () => {
   const { job, route } = fixture();
   job.worker_shuttle_detail.candidate_name = '<script>alert("x")</script>';
   const styles = new Proxy({}, { get: (_, key) => String(key) });
   const Section = load("app/route/_components/ShuttleManifestSection.tsx", { "./RouteExportPreview.module.css": { default: styles, __esModule: true } }).default;
   const summary = preview.prepareDriverSummary(route, "2026-11-05");
   const html = renderToStaticMarkup(React.createElement(Section, { locations: helpers.prepareShuttleManifestLocations(route, new Map([[1, job]]), "2026-11-05"), summary }));
-  for (const label of ["Driver: Omar", "Dodge Caravan", "Candidate / contact", "Client / worksite", "Journey / destination", "Journey / pickup location", "Planned pickup / drop-off", "Shift / service date", "Start location", "End location", "008997", "Evening", "Montmorency station", "Driver start depot", "Driver end depot"]) assert.ok(html.includes(label), label);
+  for (const label of ["Driver: Omar", "Dodge Caravan", ">Candidate</th>", "Client / worksite", "Journey / destination", "Journey / pickup location", "Planned pickup / drop-off", "Shift / service date", "Start location", "End location", "008997", "Evening", "Montmorency station", "Driver start depot", "Driver end depot"]) assert.ok(html.includes(label), label);
+  assert.ok(!html.includes(job.worker_shuttle_detail.candidate_phone));
   assert.ok(html.includes("ant-table"));
   assert.ok(html.includes("&lt;script&gt;"));
   assert.ok(!html.includes('<script>alert("x")</script>'));
@@ -264,7 +263,6 @@ test("missing optional details render without placeholder text or empty labels",
   const { job, route } = fixture();
   delete job.custom_fields.shift;
   delete job.worker_shuttle_detail.candidate_id;
-  delete job.worker_shuttle_detail.candidate_phone;
   const Section = load("app/route/_components/ShuttleManifestSection.tsx", {
     "./RouteExportPreview.module.css": { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) },
   }).default;

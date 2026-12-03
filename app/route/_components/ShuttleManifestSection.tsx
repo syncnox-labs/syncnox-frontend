@@ -13,11 +13,10 @@ interface Props {
 
 const columns = (visit: ShuttleManifestLocation): ColumnsType<ShuttleManifestRow> => [
   { title: "No.", width: "4%", align: "center", render: (_, _row, index) => index + 1 },
-  { title: "Candidate / contact", width: "18%", render: (_, row) => (
+  { title: "Candidate", width: "18%", render: (_, row) => (
     <div>
       <strong>{row.candidateName}</strong>
       {row.candidateId && <div className={styles.secondary}>Candidate ID: {row.candidateId}</div>}
-      {row.candidatePhone && <div className={styles.phone}>{row.candidatePhone}</div>}
       <div className={styles.secondary}>Job #{row.jobId}</div>
     </div>
   ) },
