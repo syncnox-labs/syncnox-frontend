@@ -8,7 +8,6 @@
 .summary p, .sectionHeading p { margin: 4px 0 0; }
 .secondary { color: #6b7280; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .detail { margin-top: 5px; }
-.phone { margin-top: 4px; font-variant-numeric: tabular-nums; }
 .journeyType { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 11px; }
 .journeyType :global(.ant-tag) { margin: 0; }
 .routeStats { margin: 10px 0; color: #6b7280; font-size: 11px; }
