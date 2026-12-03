@@ -74,6 +74,7 @@ export interface ShuttleManifestRow {
   jobId: number;
   candidateId: string;
   candidateName: string;
+  candidatePhone?: string;
   clientName: string;
   worksite: string;
   pickupType: string;
@@ -177,6 +178,7 @@ function prepareManifest(route: Routes, jobs: ReadonlyMap<number, Job>, schedule
       key: `${stop.job_id}-${leg || "trip"}-${index}`, sequence: rows.length + 1, jobId: stop.job_id,
       candidateId: shuttleValue(job, "candidate_id") || MISSING,
       candidateName: shuttleValue(job, "candidate_name") || stop.candidate_name || `Job #${stop.job_id}`,
+      ...(route.show_candidate_phone === true && { candidatePhone: shuttleValue(job, "candidate_phone") }),
       clientName: shuttleValue(job, "client_name", "first_name") || MISSING,
       worksite: (leg === "RETURN" ? from : to) !== MISSING ? (leg === "RETURN" ? from : to)
         : shuttleValue(job, "client_address", "worksite_address", "work_address") || MISSING,

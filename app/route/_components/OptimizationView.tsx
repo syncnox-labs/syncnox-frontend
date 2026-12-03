@@ -118,6 +118,7 @@ import {
   transferRouteStops,
   shareOptimizationRoutes,
   getRouteSharingStatus,
+  updateCandidatePhoneVisibility,
   type RouteSharingState,
   type ShareRouteResponse,
 } from "@/apis/routes.api";
@@ -397,6 +398,7 @@ const OptimizationView = ({
     stopIndex?: number;
     isUnassigned?: boolean;
   } | null>(null);
+  const [savingPhoneVisibility, setSavingPhoneVisibility] = useState(false);
 
   const [pickupMove, setPickupMove] = useState<{ routeIndex: number; jobId: number } | null>(null);
   const [selectedMarkerId, setSelectedMarkerId] = useState<
@@ -1386,6 +1388,39 @@ const OptimizationView = ({
   const handleExportRoutes = () => {
     setShowPreview(true);
   };
+
+  const depotRouteIndex = selectedDrawerJob?.routeIndex;
+  const selectedDepot = selectedDrawerJob?.stopData;
+  const selectedRoute = depotRouteIndex !== undefined ? route.result?.routes?.[depotRouteIndex] : undefined;
+  const depotRoute = ["depot", "depot_start", "depot_end"].includes(selectedDepot?.stop_type)
+    && selectedRoute?.team_member_name === selectedDrawerJob?.driverName
+    && selectedRoute?.stops.some(stop => stop.stop_type === selectedDepot.stop_type
+      && stop.arrival_time === selectedDepot.arrival_time)
+    ? selectedRoute : undefined;
+  const depotJobId = depotRoute?.stops.find(stop => stop.job_id != null)?.job_id;
+  const changePhoneVisibility = depotRoute && (depotJobId != null || depotRoute.route_id != null) && depotRouteIndex !== undefined
+    ? async (checked: boolean) => {
+      const sourcePlanId = depotRoute.source_optimization_id ?? route.id;
+      setSavingPhoneVisibility(true);
+      try {
+        await updateCandidatePhoneVisibility(sourcePlanId, depotRoute.source_route_index ?? depotRouteIndex, checked, {
+          driverId: depotRoute.team_member_id,
+          jobId: depotJobId,
+          routeId: depotRoute.route_id,
+          leg: depotRoute.source_optimization_id == null ? depotRoute.leg : depotRoute.source_leg,
+        });
+        try {
+          if (useOptimizationStore.getState().currentOptimization?.id === route.id) await fetchOptimization(route.id);
+        } catch {
+          message.warning("Setting saved. Refresh the plan to see the updated switch.");
+        }
+      } catch (error) {
+        const detail: unknown = isAxiosError(error) ? error.response?.data?.detail : undefined;
+        message.error(typeof detail === "string" ? detail : "Could not save candidate phone visibility.");
+      } finally {
+        setSavingPhoneVisibility(false);
+      }
+    } : undefined;
 
   // ── Route Operations handlers ──
 
@@ -2875,12 +2910,20 @@ const OptimizationView = ({
             runDayActionsReady={Boolean(sharingState?.last_shared_at || route.last_shared_at)}
             runDayActionsReason="This plan has not been shared with drivers yet."
             vehicleName={selectedDrawerJob.routeIndex !== undefined ? route.result?.routes?.[selectedDrawerJob.routeIndex]?.vehicle_name : undefined}
+            candidatePhoneVisibility={isWorkerShuttle && depotRoute && changePhoneVisibility ? {
+              checked: depotRoute.show_candidate_phone === true,
+              loading: savingPhoneVisibility,
+              disabled: savingPhoneVisibility || isOptimizing || (route.status !== "completed" && route.status !== "failed"),
+              onChange: changePhoneVisibility,
+            } : undefined}
             onEditVehicle={isWorkerShuttle && (route.status === "completed" || route.status === "failed")
               && selectedDrawerJob.routeIndex !== undefined && !selectedDrawerJob.isUnassigned
               && (() => {
                 const stops = route.result?.routes?.[selectedDrawerJob.routeIndex!]?.stops || [];
                 const selected = selectedDrawerJob.stopData;
-                const index = stops.indexOf(selected);
+                const index = stops.findIndex(stop => stop === selected || (
+                  selected && !selected.job_id && stop.stop_type === selected.stop_type && stop.arrival_time === selected.arrival_time
+                ));
                 return index >= 0 && (selected.stop_type === "depot_start" || (index === 0 && selected.stop_type !== "depot_end"));
               })() ? () => setChangeVehicleRouteIndex(selectedDrawerJob.routeIndex!) : undefined}
             onMovePickup={!selectedDrawerJob.isUnassigned && selectedDrawerJob.routeIndex !== undefined && selectedDrawerJob.stopData?.job_id && ["pickup", "pick_up"].includes(selectedDrawerJob.stopData?.stop_type) ? () => setPickupMove({ routeIndex: selectedDrawerJob.routeIndex!, jobId: selectedDrawerJob.stopData.job_id }) : undefined}

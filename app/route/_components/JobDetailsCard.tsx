@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Button, App, message, Input, InputNumber, TimePicker, DatePicker, Select } from "antd";
+import { Button, App, message, Input, InputNumber, TimePicker, DatePicker, Select, Switch } from "antd";
 import AddressAutocomplete, { AddressData } from "@/components/AddressAutocomplete";
 import {
   CloseOutlined,
@@ -52,6 +52,12 @@ interface JobDetailsCardProps {
   onShowLocation?: (kind: "pickup" | "dropoff") => void;
   onEditETA?: (kind: "pickup" | "dropoff" | "arrival", arrival: string) => void;
   onEditVehicle?: () => void;
+  candidatePhoneVisibility?: {
+    checked: boolean;
+    disabled: boolean;
+    loading: boolean;
+    onChange: (checked: boolean) => Promise<void>;
+  };
   onMergeAdjacentRoute?: () => void;
   onMovePickup?: () => void;
   vehicleName?: string | null;
@@ -188,6 +194,7 @@ const JobDetailsCard: React.FC<JobDetailsCardProps> = ({
   onShowLocation,
   onEditETA,
   onEditVehicle,
+  candidatePhoneVisibility,
   onMergeAdjacentRoute,
   onMovePickup,
   vehicleName,
@@ -685,6 +692,17 @@ const JobDetailsCard: React.FC<JobDetailsCardProps> = ({
         <div><div className="font-bold text-gray-900">Vehicle</div><div className="mt-1 text-gray-600">{vehicleName || "Unassigned"}</div></div>
         <Button size="small" onClick={onEditVehicle}>Edit vehicle</Button>
       </div>}
+      {isDepotStop && candidatePhoneVisibility && (
+        <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-3.5 py-3">
+          <div>
+            <div className="font-bold text-gray-900">Show candidate phone numbers</div>
+            <div className="mt-1 text-gray-600">When on, exports include candidate numbers. Share the route to update the driver app.</div>
+          </div>
+          <Switch size="small" aria-label="Show candidate phone numbers"
+            checked={candidatePhoneVisibility.checked} disabled={candidatePhoneVisibility.disabled}
+            loading={candidatePhoneVisibility.loading} onChange={candidatePhoneVisibility.onChange} />
+        </div>
+      )}
       {onMergeAdjacentRoute && <div className="border-b border-gray-100 px-3.5 py-3">
         <Button size="small" onClick={onMergeAdjacentRoute}>
           {stopType === "depot_start" ? "Merge with previous route" : "Merge with next route"}

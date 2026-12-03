@@ -141,7 +141,7 @@ test("complete booking fetch batches IDs beyond the default page and rejects mis
   await assert.rejects(helpers.loadManifestJobs([1], async () => { throw new Error("Unavailable"); }), /Unavailable/);
 });
 
-test("manifest omits the candidate phone number and escapes imported content", () => {
+test("manifest shows candidate phones only on routes that opt in and escapes imported content", () => {
   const { job, route } = fixture();
   job.worker_shuttle_detail.candidate_name = '<script>alert("x")</script>';
   const styles = new Proxy({}, { get: (_, key) => String(key) });
@@ -153,6 +153,11 @@ test("manifest omits the candidate phone number and escapes imported content", (
   assert.ok(html.includes("ant-table"));
   assert.ok(html.includes("&lt;script&gt;"));
   assert.ok(!html.includes('<script>alert("x")</script>'));
+  const enabled = { ...route, show_candidate_phone: true };
+  const enabledHtml = renderToStaticMarkup(React.createElement(Section, {
+    locations: helpers.prepareShuttleManifestLocations(enabled, new Map([[1, job]]), "2026-11-05"), summary,
+  }));
+  assert.ok(enabledHtml.includes(job.worker_shuttle_detail.candidate_phone));
 });
 
 module.exports = { load, helpers, preview, fixture };

@@ -193,6 +193,24 @@ export const reorderRouteStops = async (
   return response.data;
 };
 
+export const updateCandidatePhoneVisibility = async (
+  optimizationId: number,
+  routeIndex: number,
+  showCandidatePhone: boolean,
+  expected: { driverId: number; jobId?: number | null; routeId?: number; leg?: string | null },
+): Promise<void> => {
+  await apiClient.patch(
+    `optimization/requests/${optimizationId}/routes/${routeIndex}/candidate-phone-visibility`,
+    {
+      show_candidate_phone: showCandidatePhone,
+      expected_driver_id: expected.driverId,
+      expected_job_id: expected.jobId,
+      expected_route_id: expected.routeId,
+      expected_leg: expected.leg ?? null,
+    },
+  );
+};
+
 /** Edit a stop's planned arrival/end time (synchronous) */
 export const editStopTime = async (
   optimizationId: number,
