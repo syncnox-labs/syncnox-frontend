@@ -59,6 +59,7 @@ export interface Routes {
   manual_route?: boolean;
   working_time_extension?: WorkingTimeExtension;
   is_shared?: boolean;
+  show_candidate_phone?: boolean;
   planning_settings?: {
     start_point?: { lat: number; lng: number; address: string };
     end_point?: { lat: number; lng: number; address: string };

@@ -17,6 +17,7 @@ const columns = (visit: ShuttleManifestLocation): ColumnsType<ShuttleManifestRow
     <div>
       <strong>{row.candidateName}</strong>
       {row.candidateId && <div className={styles.secondary}>Candidate ID: {row.candidateId}</div>}
+      {row.candidatePhone && <div className={styles.secondary}>{row.candidatePhone}</div>}
       <div className={styles.secondary}>Job #{row.jobId}</div>
     </div>
   ) },
