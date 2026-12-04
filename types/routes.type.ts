@@ -33,6 +33,8 @@ export interface Stop {
   is_new?: boolean;
   needs_optimization?: boolean;
   time_edited?: boolean;
+  manual_eta?: boolean;
+  is_edited?: boolean;
   candidate_name?: string;
   passenger_count?: number;
   service_duration_minutes?: number;

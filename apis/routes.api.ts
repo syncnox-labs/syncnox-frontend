@@ -346,11 +346,17 @@ export const reOptimizeRoute = async (
   optimizationId: number,
   routeIndex: number,
   preserveOrder = false,
+  preserveEditedEtas = true,
 ): Promise<RouteOperationResponse> => {
   const response = await apiClient.post(
     `optimization/requests/${optimizationId}/routes/${routeIndex}/re-optimize`,
     undefined,
-    preserveOrder ? { params: { preserve_order: true } } : undefined,
+    {
+      params: {
+        ...(preserveOrder ? { preserve_order: true } : {}),
+        ...(!preserveEditedEtas ? { preserve_edited_etas: false } : {}),
+      },
+    },
   );
   return response.data;
 };

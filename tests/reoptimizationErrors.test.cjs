@@ -14,13 +14,41 @@ const errorCode = ts.transpileModule(errorDeclaration.getText(utilityTree), {
 const manualRoutingError = new Function("exports", errorCode + "; return exports.manualRoutingError;")({});
 const declarations = new Map();
 (function visit(node) {
-  if (ts.isVariableDeclaration(node) && ["runReOptimize", "handleSaveAndReOptimize"].includes(node.name.getText(tree))) {
+  if (ts.isVariableDeclaration(node) && ["handleReOptimize", "runReOptimize", "handleSaveAndReOptimize"].includes(node.name.getText(tree))) {
     declarations.set(node.name.getText(tree), node.parent.parent.getText(tree));
   }
   ts.forEachChild(node, visit);
 })(tree);
 
-// The trip dialog collects the choice; runReOptimize does the work with (routeIndex, keepOrder).
+test("edited times start off only for pending additions on the selected trip", () => {
+  const jobAddition = fs.readFileSync(`${__dirname}/../app/route/_components/jobAddition.utils.ts`, "utf8");
+  const helpers = {};
+  new Function("exports", ts.transpileModule(jobAddition, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+  }).outputText)(helpers);
+  const { getAddedJobIds } = helpers;
+  const compiled = ts.transpileModule(declarations.get("handleReOptimize"), {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  const createHandler = new Function(
+    "useCallback", "setReoptimizeTarget", "route", "pendingDeletedJobIds", "getAddedJobIds",
+    compiled + "; return handleReOptimize;",
+  );
+  const route = { result: { added_job_ids: [6], routes: [
+    { stops: [{ job_id: 1, is_new: true, needs_optimization: true }] },
+    { stops: [{ job_id: 2, is_new: true, needs_optimization: false }] },
+    { stops: [{ job_id: 3, time_edited: true, needs_optimization: true }] },
+    { stops: [{ job_id: 4, is_new: true }] },
+    { stops: [{ job_id: 5, is_new: true, needs_optimization: true }] },
+    { stops: [{ job_id: 6, needs_optimization: true }] },
+  ] } };
+  const targets = [];
+  const open = createHandler(fn => fn, target => targets.push(target), route, new Set([5]), getAddedJobIds);
+  [0, 1, 2, 3, 4, 5].forEach(open);
+  assert.deepEqual(targets.map(target => target.keepEditedTimes), [false, true, true, false, true, false]);
+});
+
+// The trip dialog collects the stop-order and ETA choices.
 for (const name of ["runReOptimize", "handleSaveAndReOptimize"]) {
   function setup({ error, enqueueError, status = "completed", currentId = 47 }) {
     let confirmation;
@@ -44,8 +72,9 @@ for (const name of ["runReOptimize", "handleSaveAndReOptimize"]) {
     assert.ok(declarations.has(name));
     const compiled = ts.transpileModule(declarations.get(name), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
     const fn = new Function(...Object.keys(context), compiled + `; return ${name};`)(...Object.values(context));
-    return { updates, notices, requests, run: async (keepOrder = false) => {
-      await fn(0, name === "runReOptimize" ? keepOrder : [1]);
+    return { updates, notices, requests, run: async (keepOrder = false, keepEditedTimes = true) => {
+      if (name === "runReOptimize") await fn(0, keepOrder, keepEditedTimes);
+      else await fn(0, [1]);
       if (confirmation) {
         if (keepOrder) require("react").Children.toArray(confirmation.content.props.children)[1].props.onChange({ target: { checked: true } });
         await confirmation.onOk();
@@ -86,6 +115,11 @@ for (const name of ["runReOptimize", "handleSaveAndReOptimize"]) {
   if (name === "runReOptimize") test("keep stop order is sent to the route optimizer", async () => {
     const ctx = setup({ error: new Error("stop") });
     await ctx.run(true);
-    assert.deepEqual(ctx.requests[0], [47, 0, true]);
+    assert.deepEqual(ctx.requests[0], [47, 0, true, true]);
+  });
+  if (name === "runReOptimize") test("clearing the edited times option is independent of keeping stop order", async () => {
+    const ctx = setup({ error: new Error("stop") });
+    await ctx.run(true, false);
+    assert.deepEqual(ctx.requests[0], [47, 0, true, false]);
   });
 }
