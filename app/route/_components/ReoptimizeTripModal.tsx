@@ -43,8 +43,8 @@ export default function ReoptimizeTripModal({ open, who, jobCount, first, last, 
             </p> : <>
               <div role="radiogroup" aria-label="How to re-optimize" className="flex flex-col gap-2">
                 {([
-                  [false, Shuffle, "Find the best order", "Stops can change order to save time and distance. Times update to match."],
-                  [true, ListOrdered, "Keep my order, update times", "Stops stay in the order you set. Only the times are recalculated."],
+                  [false, Shuffle, "Find the best order", "Stops can change order to save time and distance."],
+                  [true, ListOrdered, "Keep my order, update times", "Recalculate times in the current stop order."],
                 ] as const).map(([option, Icon, title, hint]) => {
                   const on = keep === option;
                   return <button key={String(option)} type="button" role="radio" aria-checked={on}
@@ -61,7 +61,7 @@ export default function ReoptimizeTripModal({ open, who, jobCount, first, last, 
                   </button>;
                 })}
               </div>
-              {keep && <p className="m-0 text-[12px] text-[#626E67]">If your order breaks a rule (working hours, seats or shift times), nothing is changed and you are told why.</p>}
+              <p className="m-0 text-[12px] text-[#626E67]">Both options keep ETAs you edited. If a conflict prevents re-optimization, review the error and adjust the trip.</p>
               {startedStops > 0 && <p className="m-0 border-l-2 border-[#0B5D3B] bg-[#F1F8F4] px-3 py-2 text-[12.5px] text-[#12211A]">
                 {/* Server behaviour (route_operations re_optimize): jobs in transit, completed or failed are kept as a fixed
                     start of the trip, in their current order; only the open jobs are planned again after them. */}
