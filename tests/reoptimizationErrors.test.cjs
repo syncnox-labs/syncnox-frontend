@@ -5,6 +5,13 @@ const ts = require("typescript");
 
 const source = fs.readFileSync(`${__dirname}/../app/route/_components/OptimizationView.tsx`, "utf8");
 const tree = ts.createSourceFile("view.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const utility = fs.readFileSync(`${__dirname}/../app/route/_components/manualRouting.utils.ts`, "utf8");
+const utilityTree = ts.createSourceFile("util.ts", utility, ts.ScriptTarget.Latest, true);
+const errorDeclaration = utilityTree.statements.find(node => node.name?.getText(utilityTree) === "manualRoutingError");
+const errorCode = ts.transpileModule(errorDeclaration.getText(utilityTree), {
+  compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+}).outputText;
+const manualRoutingError = new Function("exports", errorCode + "; return exports.manualRoutingError;")({});
 const declarations = new Map();
 (function visit(node) {
   if (ts.isVariableDeclaration(node) && ["runReOptimize", "handleSaveAndReOptimize"].includes(node.name.getText(tree))) {
@@ -26,6 +33,7 @@ for (const name of ["runReOptimize", "handleSaveAndReOptimize"]) {
       reOptimizeRoute: async (...args) => { requests.push(args); if (enqueueError) throw enqueueError; return { success: true }; },
       setPendingDeletedJobIds: () => {},
       waitUntilComplete: async () => { throw error; },
+      manualRoutingError,
       fetchOptimization: async () => {},
       setOptimizationResult: (...args) => updates.push(args),
       useOptimizationStore: { getState: () => ({ currentOptimization: { id: currentId, status } }) },
@@ -59,6 +67,14 @@ for (const name of ["runReOptimize", "handleSaveAndReOptimize"]) {
       await ctx.run();
       assert.deepEqual(ctx.updates.at(-1), ["failed", undefined, "Optimization is already running"]);
     }
+  });
+
+  test(`${name} displays a structured routing failure as readable text`, async () => {
+    const detail = { category: "routing_provider_unavailable", message: "Road travel could not be checked. Retry shortly." };
+    const ctx = setup({ enqueueError: { response: { status: 409, data: { detail } } }, status: "processing" });
+    await ctx.run();
+    assert.deepEqual(ctx.updates.at(-1), ["completed", undefined, detail.message]);
+    assert.equal(ctx.notices.find(([kind]) => kind === "error")[1].content, detail.message);
   });
 
   test(`${name} does not put an old route's error on a newly opened route`, async () => {

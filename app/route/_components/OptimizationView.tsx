@@ -61,6 +61,7 @@ import type { StopMoveSelection } from "@/types/routes.type";
 import type { TripMoveSelection } from "./tripMove.utils";
 import PendingOptimizationIndicator from "./PendingOptimizationIndicator";
 import ManualRoutingDrawer from "./ManualRoutingDrawer";
+import { manualRoutingError } from "./manualRouting.utils";
 import MovePickupModal from "./MovePickupModal";
 import RouteWaitingModal from "./RouteWaitingModal";
 import OptimizationProgress from "@/components/OptimizationProgress";
@@ -1621,7 +1622,11 @@ const OptimizationView = ({
           if (reoptRes.success) {
             setPendingDeletedJobIds(new Set());
 
-            await waitUntilComplete(targetSourceOptId);
+            if (!reoptRes.is_async && reoptRes.result && targetSourceOptId === route.id) {
+              setOptimizationResult("completed", reoptRes.result);
+            } else if (reoptRes.is_async || !reoptRes.result) {
+              await waitUntilComplete(targetSourceOptId);
+            }
             if (targetSourceOptId !== route.id) {
               await fetchOptimization(route.id);
             }
@@ -1632,11 +1637,11 @@ const OptimizationView = ({
           }
         }
       } catch (error: any) {
-        const errorMessage = error?.response?.data?.detail || error?.detail || error?.message || "Failed to save & reoptimize route";
+        const errorMessage = manualRoutingError(error);
         message.error({ content: errorMessage, key: "save_reopt" });
         const current = useOptimizationStore.getState().currentOptimization;
         if (current?.id === route.id) {
-          setOptimizationResult(current.status === "completed" ? "completed" : "failed", undefined, errorMessage);
+          setOptimizationResult(current.status === "completed" || error?.response?.status === 409 ? "completed" : "failed", undefined, errorMessage);
         }
       }
     },
@@ -1728,11 +1733,11 @@ const OptimizationView = ({
               message.success({ content: `${driverName}'s route re-optimized!`, key: "reopt" });
             }
           } catch (error: any) {
-            const errorMessage = error?.response?.data?.detail || error?.detail || error?.message || "Failed to reoptimize route";
+            const errorMessage = manualRoutingError(error);
             message.error({ content: errorMessage, key: "reopt" });
             const current = useOptimizationStore.getState().currentOptimization;
             if (current?.id === route.id) {
-              setOptimizationResult(current.status === "completed" ? "completed" : "failed", undefined, errorMessage);
+              setOptimizationResult(current.status === "completed" || error?.response?.status === 409 ? "completed" : "failed", undefined, errorMessage);
             }
           }
         }
