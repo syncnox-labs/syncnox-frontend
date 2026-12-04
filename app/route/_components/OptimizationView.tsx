@@ -1677,7 +1677,11 @@ const OptimizationView = ({
   );
 
   // Re-optimize one trip: a real dialog with the two choices side by side, instead of a confirm with a hidden checkbox.
-  const [reoptimizeTarget, setReoptimizeTarget] = useState<{ routeIndex: number; keepOrder: boolean } | null>(null);
+  const [reoptimizeTarget, setReoptimizeTarget] = useState<{
+    routeIndex: number;
+    keepOrder: boolean;
+    keepEditedTimes: boolean;
+  } | null>(null);
   const [reoptimizeRunning, setReoptimizeRunning] = useState(false);
   // What the progress overlay says while the optimizer works: set by whichever action started it.
   const [progressInfo, setProgressInfo] = useState<{ title: string; context?: string; activities: string[] } | null>(null);
@@ -1693,10 +1697,15 @@ const OptimizationView = ({
     ];
   };
   const handleReOptimize = useCallback((routeIndex: number) => {
-    setReoptimizeTarget({ routeIndex, keepOrder: false });
-  }, []);
+    const addedJobIds = getAddedJobIds(route.result);
+    const hasPendingAddition = route.result?.routes?.[routeIndex]?.stops?.some(stop =>
+      stop.job_id != null && addedJobIds.has(stop.job_id)
+      && stop.needs_optimization !== false && !pendingDeletedJobIds.has(stop.job_id)
+    );
+    setReoptimizeTarget({ routeIndex, keepOrder: false, keepEditedTimes: !hasPendingAddition });
+  }, [route.result, pendingDeletedJobIds]);
   const runReOptimize = useCallback(
-    async (routeIndex: number, preserveOrder: boolean) => {
+    async (routeIndex: number, preserveOrder: boolean, preserveEditedEtas = true) => {
       const driverName =
         route.result?.routes?.[routeIndex]?.team_member_name || "Driver";
       {
@@ -1711,7 +1720,7 @@ const OptimizationView = ({
             setOptimizationResult("processing");
             const targetSourceOptId =
               route.result?.routes?.[routeIndex]?.source_optimization_id || route.id;
-            const res = await reOptimizeRoute(route.id, routeIndex, preserveOrder);
+            const res = await reOptimizeRoute(route.id, routeIndex, preserveOrder, preserveEditedEtas);
             if (res.success) {
               if (!res.is_async && res.result) {
                 if (targetSourceOptId !== route.id) {
@@ -3244,18 +3253,21 @@ const OptimizationView = ({
         const first = times[0] ? dayjs(times[0]) : null, last = times.length ? dayjs(times[times.length - 1]) : null;
         const removals = reoptimizeTarget ? pendingDeletedJobIds.size : 0;
         const who = target?.team_member_name || null;
+        const hasEditedTimes = target?.stops?.some(stop => stop.manual_eta ?? Boolean(stop.time_edited && !stop.is_edited)) ?? false;
         return <ReoptimizeTripModal open={reoptimizeTarget !== null} who={who} jobCount={jobCount} first={first} last={last}
           vehicleName={target?.vehicle_name} startedStops={startedStops} removals={removals} keep={Boolean(reoptimizeTarget?.keepOrder)}
+          hasEditedTimes={hasEditedTimes} keepEditedTimes={reoptimizeTarget?.keepEditedTimes ?? true}
+          onKeepEditedTimesChange={keepEditedTimes => setReoptimizeTarget(current => current ? { ...current, keepEditedTimes } : current)}
           running={reoptimizeRunning} onKeepChange={keepOrder => setReoptimizeTarget(current => current ? { ...current, keepOrder } : current)}
           onCancel={() => setReoptimizeTarget(null)}
           onConfirm={async () => {
               if (!reoptimizeTarget) return;
               setReoptimizeRunning(true);
-              const { routeIndex, keepOrder } = reoptimizeTarget;
+              const { routeIndex, keepOrder, keepEditedTimes } = reoptimizeTarget;
               setProgressInfo({ title: keepOrder ? `Recalculating ${who ?? "the trip"}'s times` : `Re-optimizing ${who ?? "the trip"}'s trip`,
                 context: `${jobCount} jobs · ${keepOrder ? "keeping your stop order" : "finding the best order"}`, activities: planActivities(routeIndex, keepOrder) });
               setReoptimizeTarget(null);
-              try { await runReOptimize(routeIndex, keepOrder); } finally { setReoptimizeRunning(false); }
+              try { await runReOptimize(routeIndex, keepOrder, keepEditedTimes); } finally { setReoptimizeRunning(false); }
             }} />;
       })()}
       <ShareDriversModal open={shareDialogOpen} drivers={shareDrivers} lastSharedAt={sharingState?.last_shared_at ?? route.last_shared_at}

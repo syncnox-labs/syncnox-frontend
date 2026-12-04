@@ -1,12 +1,13 @@
 "use client";
 
-import { Button, Modal } from "antd";
+import { Button, Checkbox, Modal } from "antd";
 import type { Dayjs } from "dayjs";
 import { Shuffle, ListOrdered, Sparkles, Info, Clock, Package, Truck as TruckIcon } from "lucide-react";
 import DialogTitle from "@/components/ui/DialogTitle";
 
 /** Re-optimize one trip: find the best order, or keep the dispatcher's order and only update times. */
-export default function ReoptimizeTripModal({ open, who, jobCount, first, last, vehicleName, startedStops, removals, keep, running, onKeepChange, onCancel, onConfirm }: {
+export default function ReoptimizeTripModal({ open, who, jobCount, first, last, vehicleName, startedStops, removals, keep,
+  hasEditedTimes, keepEditedTimes, running, onKeepChange, onKeepEditedTimesChange, onCancel, onConfirm }: {
   open: boolean;
   who: string | null;
   jobCount: number;
@@ -16,8 +17,11 @@ export default function ReoptimizeTripModal({ open, who, jobCount, first, last, 
   startedStops: number;
   removals: number;
   keep: boolean;
+  hasEditedTimes: boolean;
+  keepEditedTimes: boolean;
   running: boolean;
   onKeepChange: (keep: boolean) => void;
+  onKeepEditedTimesChange: (keep: boolean) => void;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -61,7 +65,13 @@ export default function ReoptimizeTripModal({ open, who, jobCount, first, last, 
                   </button>;
                 })}
               </div>
-              <p className="m-0 text-[12px] text-[#626E67]">Both options keep ETAs you edited. If a conflict prevents re-optimization, review the error and adjust the trip.</p>
+              {hasEditedTimes && <div>
+                <Checkbox checked={keepEditedTimes} disabled={running}
+                  onChange={event => onKeepEditedTimesChange(event.target.checked)}>
+                  Keep manually edited times
+                </Checkbox>
+                <p className="m-0 pl-6 text-[12px] text-[#626E67]">Clear this to let the optimizer recalculate those times.</p>
+              </div>}
               {startedStops > 0 && <p className="m-0 border-l-2 border-[#0B5D3B] bg-[#F1F8F4] px-3 py-2 text-[12.5px] text-[#12211A]">
                 {/* Server behaviour (route_operations re_optimize): jobs in transit, completed or failed are kept as a fixed
                     start of the trip, in their current order; only the open jobs are planned again after them. */}
