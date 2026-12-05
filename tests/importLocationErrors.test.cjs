@@ -29,6 +29,7 @@ function preview(rows, resolution = {}) {
   let importButton;
   const imports = [];
   const state = { geocodedData: rows, columnMapping: {}, templateType: "worker_shuttle",
+    uploadedFile: new File(["original content"], "jobs.csv"),
     updateGeocodedRow: (index, patch) => { state.geocodedData[index] = { ...state.geocodedData[index], ...patch }; } };
   const useBulkUploadStore = Object.assign(() => state, { getState: () => state });
   const useJobsStore = Object.assign(() => ({ refreshDraftJobs: async () => {} }), {
@@ -43,7 +44,10 @@ function preview(rows, resolution = {}) {
     "@/store/jobs.store": { useJobsStore },
     "@/store/index.store": { useIndexStore: { getState: () => ({ activeJobTemplate: "worker_shuttle" }) } },
     "@/apis/bulk-upload.api": {
-      importBulkJobs: async payload => { imports.push(payload); return { created: payload.jobs.length, failed: 0 }; },
+      importBulkJobs: async (payload, file) => {
+        imports.push({ payload, file });
+        return { created: payload.jobs.length, failed: 0 };
+      },
       resolveBulkRow: async () => resolution,
     },
     "./AddressCellEditor": () => null,
@@ -62,9 +66,28 @@ test("an unresolved passenger endpoint is flagged and excluded while valid rows 
   assert.equal(view.grid.rowData[0].statusMessage, locationError);
   assert.equal(view.grid.rowData[1].status, "success");
   await view.importButton.onClick();
-  assert.equal(view.imports[0].jobs.length, 1);
-  assert.deepEqual(view.imports[0].jobs[0].return_dropoff_location, coordinate);
+  assert.equal(view.imports[0].payload.jobs.length, 1);
+  assert.deepEqual(view.imports[0].payload.jobs[0].return_dropoff_location, coordinate);
+  assert.equal(view.imports[0].file, view.state.uploadedFile);
   assert.equal(preview([failed]).importButton.disabled, true);
+});
+
+test("the final import sends the job payload and original file to the existing endpoint", async () => {
+  const file = new File(["original content"], "jobs.csv");
+  const payload = { jobs: [{ candidate_name: "Edited name" }], save_mapping: false };
+  const { importBulkJobs } = load("apis/bulk-upload.api.ts", {
+    "@/config/apiClient.config": {
+      post: async (url, body, options) => {
+        assert.equal(url, "/jobs/bulk/import");
+        assert.equal(options.headers["Content-Type"], "multipart/form-data");
+        assert.equal(body.get("file"), file);
+        assert.deepEqual(JSON.parse(body.get("payload")), payload);
+        return { data: { created: 1, failed: 0, errors: [] } };
+      },
+    },
+  });
+
+  assert.equal((await importBulkJobs(payload, file)).created, 1);
 });
 
 test("a corrected endpoint clears its location error and preserves unrelated field errors", async () => {

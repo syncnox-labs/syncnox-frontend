@@ -130,7 +130,7 @@ const DataPreviewStep = ({ onFinish, onBack }: DataPreviewStepProps) => {
   // newer one.
   const resolveSeqRef = useRef<Record<number, number>>({});
 
-  const { geocodedData, columnMapping, saveAsDefault, defaultScheduledDate, updateGeocodedRow } =
+  const { uploadedFile, geocodedData, columnMapping, saveAsDefault, defaultScheduledDate, updateGeocodedRow } =
     useBulkUploadStore();
   const { refreshDraftJobs } = useJobsStore();
 
@@ -710,6 +710,11 @@ const DataPreviewStep = ({ onFinish, onBack }: DataPreviewStepProps) => {
 
   // Import handler
   const handleImport = async () => {
+    if (!uploadedFile) {
+      message.error("Select a file before importing jobs.");
+      return;
+    }
+
     // Guard against importing coordinates that are still being resolved.
     if (resolvingRows.size > 0) {
       message.warning("Still updating locations for edited rows — one moment.");
@@ -755,7 +760,7 @@ const DataPreviewStep = ({ onFinish, onBack }: DataPreviewStepProps) => {
         jobs,
         save_mapping: saveAsDefault,
         mapping_config: saveAsDefault ? columnMapping : null,
-      });
+      }, uploadedFile);
 
       if (response.failed && response.failed > 0) {
         message.warning(`Imported ${response.created} jobs, but ${response.failed} failed.`);

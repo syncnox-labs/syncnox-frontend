@@ -54,11 +54,17 @@ export const geocodeBulkData = async (
 };
 
 export const importBulkJobs = async (
-  request: BulkImportRequest
+  request: BulkImportRequest,
+  file: File
 ): Promise<BulkImportResponse> => {
+  const formData = new FormData();
+  formData.append("payload", JSON.stringify(request));
+  formData.append("file", file);
+
   const response = await apiClient.post<BulkImportResponse>(
     "/jobs/bulk/import",
-    request
+    formData,
+    { headers: { "Content-Type": "multipart/form-data" } }
   );
   return response.data;
 };
