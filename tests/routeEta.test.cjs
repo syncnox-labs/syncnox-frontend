@@ -33,14 +33,16 @@ test("ETA API sends the selected route snapshot and local date/time", async () =
       { ...route.stops[1], job_id: null }] });
 });
 
-test("selecting a time immediately updates the form and saving updates timeline state", async () => {
+test("the ETA preview and timeline keep a later stop in place when waiting absorbs the delay", async () => {
   const route = { team_member_id: 7, vehicle_id: 9, needs_optimization: true, stops: [
-    { job_id: 42, stop_type: "pickup", arrival_time: "2026-10-13T06:00:00" },
+    { job_id: 42, stop_type: "pickup", arrival_time: "2026-10-13T06:00:00", waiting_time_to_next_stop_seconds: 1200 },
     { job_id: 42, stop_type: "dropoff", arrival_time: "2026-10-13T07:00:00" },
   ] };
   const plan = { id: 12, result: { routes: [route] }, job_ids: [42] };
-  const saved = { routes: [{ ...route, stops: route.stops.map(stop => ({ ...stop,
-    arrival_time: dayjs(stop.arrival_time).add(10, "minute").format("YYYY-MM-DDTHH:mm:ss") })) }] };
+  const saved = { routes: [{ ...route, stops: [
+    { ...route.stops[0], arrival_time: "2026-10-13T06:10:00", waiting_time_to_next_stop_seconds: 600 },
+    route.stops[1],
+  ] }] };
   const states = [{ route, requestId: 12, routeIndex: 0, stopIndex: 0 }, dayjs(route.stops[0].arrival_time), null, undefined];
   let stateIndex = 0, picker, footer, closed = false;
   const calls = [], updates = [];
@@ -70,11 +72,12 @@ test("selecting a time immediately updates the form and saving updates timeline 
   assert.equal(picker.format, "ddd, MMM D, h:mm A");
   assert.deepEqual(picker.showTime, { format: "HH:mm", showSecond: false });
   picker.onChange(dayjs("2026-10-13T06:10:37"));
-  states[4] = { arrival: "2026-10-13T06:10:00", stops: saved.routes[0].stops };
+  states[4] = { arrival: "2026-10-13T06:10:00", stops: saved.routes[0].stops, conflicts: [], originalIndices: [0, 1] };
   const preview = render();
   assert.match(preview, /route will remain pending/);
   assert.equal(picker.value.format("HH:mm:ss"), "06:10:00");
-  assert.match(preview, /Oct 13, 7:10 AM/);
+  assert.match(preview, /Oct 13, 7:00 AM/);
+  assert.match(preview, /1 of 2 stops move/);
   assert.doesNotMatch(preview, /\d{2}:\d{2}:\d{2}/);
   const saveButton = React.Children.toArray(footer.props.children).at(-1);
   await saveButton.props.onClick();
