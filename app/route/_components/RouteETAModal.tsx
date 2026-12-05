@@ -143,7 +143,7 @@ export default function RouteETAModal({ plan, selection, onClose, onSaved }: {
         </div>
         <p className="mt-2 text-[12px] text-[#626E67]">
           {shift === 0 ? "Same as now." : <span className={shift > 0 ? "text-[#12211A]" : "text-[#12211A]"}>{signed(shift)} from the current time.</span>}
-          {" "}Times are in the route&apos;s local time. Moving past another stop changes the stop order; otherwise, following stops in the same trip move with this stop when needed.
+          {" "}Times are in the route&apos;s local time. Moving earlier than the previous stop changes the stop order. Delays use available waiting time before moving later stops.
         </p>
       </div>
       {shift !== 0 && previewing && <div className="text-[12px] text-[#626E67]"><Spin size="small" /> Checking the stops after this one…</div>}
