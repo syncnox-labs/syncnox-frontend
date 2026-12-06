@@ -1,7 +1,10 @@
-import NextAuth from "next-auth";
+import NextAuth, { type NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import type { User } from "next-auth";
 import type { JWT } from "next-auth/jwt";
+import type { NextRequest } from "next/server";
+import { sessionCookies } from "@/lib/authSessionCookies";
+import type { Onboarding } from "@/types/onboarding.type";
 import "next-auth/jwt";
 
 // Extend the built-in session types
@@ -11,11 +14,13 @@ declare module "next-auth" {
       id: string;
       email: string;
       tenant_id: number;
-      onboarding?: any;
+      onboarding?: Onboarding | null;
     };
     access_token: string;
     refresh_token?: string;
-    onboarding?: any;
+    expires_at?: number;
+    session_version?: string;
+    onboarding?: Onboarding | null;
     error?: string;
   }
 
@@ -26,7 +31,7 @@ declare module "next-auth" {
     access_token: string;
     refresh_token?: string;
     expires_in?: number;
-    onboarding?: any;
+    onboarding?: Onboarding | null;
   }
 }
 
@@ -38,7 +43,7 @@ declare module "next-auth/jwt" {
     access_token: string;
     refresh_token?: string;
     expires_at?: number;
-    onboarding?: any;
+    onboarding?: Onboarding | null;
     error?: string;
   }
 }
@@ -86,7 +91,7 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
   }
 }
 
-export const { handlers, signIn, signOut, auth } = NextAuth({
+const config = {
   providers: [
     Credentials({
       name: "Credentials",
@@ -144,7 +149,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     signIn: "/sign-in",
   },
   callbacks: {
-    async jwt({ token, user, trigger, session }) {
+    async jwt({ token, user }) {
       // 1. Initial sign-in: capture user claims and initial tokens
       if (user) {
         token.id = user.id;
@@ -157,20 +162,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         return token;
       }
 
-      // 2. Explicit session update (e.g. from useSession().update(...))
-      if (trigger === "update" && session) {
-        if (session.access_token) token.access_token = session.access_token;
-        if (session.refresh_token) token.refresh_token = session.refresh_token;
-        if (session.expires_at) token.expires_at = session.expires_at;
-        return token;
-      }
-
-      // 3. Return existing token if it has not expired (with a 60-second buffer)
+      // Return existing tokens until the access token is close to expiry.
       if (token.expires_at && Date.now() < token.expires_at - 60 * 1000) {
         return token;
       }
 
-      // 4. Access token has expired or is close to expiring: refresh it
       if (token.refresh_token) {
         return await refreshAccessToken(token);
       }
@@ -184,6 +180,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       session.user.onboarding = token.onboarding;
       session.access_token = token.access_token;
       session.refresh_token = token.refresh_token;
+      session.expires_at = token.expires_at;
       session.onboarding = token.onboarding;
       session.error = token.error;
 
@@ -193,4 +190,20 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   trustHost: true,
   secret: process.env.NEXTAUTH_SECRET,
   basePath: "/api/auth",
-});
+} satisfies NextAuthConfig;
+
+export function authForRequest(request: NextRequest, cookies = sessionCookies(request), generation = cookies.generation) {
+  return NextAuth({
+    ...config,
+    useSecureCookies: cookies.options.secure,
+    cookies: { sessionToken: { name: cookies.tokenName(generation), options: cookies.options } },
+    callbacks: {
+      ...config.callbacks,
+      async session(args) {
+        const session = await config.callbacks.session(args);
+        session.session_version = generation ?? undefined;
+        return session;
+      },
+    },
+  });
+}

@@ -2186,6 +2186,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({
                     : undefined) ||
                   teamsByName.get(driverGroup.driverName.trim().toLowerCase());
                 const teamId = matchedTeam?.id ?? routeTeamId;
+                const presenceDriverId = Number.isFinite(routeTeamId) && routeTeamId > 0 ? routeTeamId : matchedTeam?.id;
                 const persistedShift = Number.isFinite(teamId)
                   ? persistedShiftsByTeamId.get(teamId)
                   : undefined;
@@ -2358,7 +2359,8 @@ const TimelineView: React.FC<TimelineViewProps> = ({
                             <span title={driverGroup.driverName} className="font-semibold truncate text-[#172B4D] text-[13px]">
                               {driverGroup.driverName}
                             </span>
-                            <DriverPresenceIndicator driverId={Number.isFinite(routeTeamId) && routeTeamId > 0 ? routeTeamId : matchedTeam?.id} />
+                            <DriverPresenceIndicator driverId={presenceDriverId}
+                              mobileNotSetUp={matchedTeam?.id === presenceDriverId && matchedTeam?.activation_code === null} />
                             {reorderingRouteIndex === primaryIndex && (
                               <span className="inline-flex items-center gap-1 text-[9px] text-emerald-700 font-bold bg-emerald-50 px-1 py-0.2 rounded border border-emerald-200 shrink-0 animate-pulse">
                                 <LoadingOutlined className="text-[9px] animate-spin" /> Recalculating

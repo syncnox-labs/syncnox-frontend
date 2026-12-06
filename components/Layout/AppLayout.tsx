@@ -1,7 +1,7 @@
 "use client";
 import { AreaLoader } from "@/components/ui/Loader";
 import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -21,8 +21,46 @@ import { useDriverPresence } from "@/hooks/useDriverPresence";
 import { useOnboardingStore } from "@/store/onboarding.store";
 import { OnboardingModal } from "@/components/Onboarding";
 import { useLocationMappingStore } from "@/store/location-mapping.store";
+import { invalidateApiSession, syncApiSession } from "@/config/apiClient.config";
+import { listenForSessionChange, sessionIdentity } from "@/lib/sessionChange";
 
-const AppLayout = ({ children }: { children: React.ReactNode }) => {
+function SessionBoundary({ identity, children }: { identity: string | null; children: React.ReactNode }) {
+  const pathname = usePathname();
+  const [initialIdentity] = useState(identity);
+  const [reloading, setReloading] = useState(false);
+  const isSignInPage = pathname === "/sign-in";
+  const needsNavigation = initialIdentity !== identity || (identity === null ? !isSignInPage : isSignInPage);
+
+  useLayoutEffect(() => listenForSessionChange(source => {
+    invalidateApiSession();
+    setReloading(true);
+    if (source === "history") window.location.reload();
+    else window.location.replace("/sign-in"); // The proxy uses the current shared cookie.
+  }), []);
+
+  useLayoutEffect(() => {
+    if (!needsNavigation || reloading) return;
+    invalidateApiSession();
+    window.location.replace(identity ? "/dashboard" : "/sign-in");
+  }, [needsNavigation, identity, reloading]);
+
+  // A full navigation discards tenant stores, in-flight results, and route caches together.
+  return needsNavigation || reloading ? <OpeningSyncnox /> : children;
+}
+
+function OpeningSyncnox() {
+  return <div className="flex h-dvh w-full items-center justify-center bg-[#F7F8F7]">
+    <AreaLoader text="Opening Syncnox" size={40} />
+  </div>;
+}
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const { data, status } = useSession();
+  if (status === "loading") return <OpeningSyncnox />;
+  return <SessionBoundary identity={sessionIdentity(data)}><AppLayoutContent>{children}</AppLayoutContent></SessionBoundary>;
+}
+
+function AppLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isSignInPage = pathname === "/sign-in";
   const hasInitialized = useRef(false);
@@ -39,6 +77,9 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
 
   useDispatchSocket();
   const { data: session, status: sessionStatus } = useSession();
+  useLayoutEffect(() => {
+    if (sessionStatus !== "loading") syncApiSession(session);
+  }, [session, sessionStatus]);
   useDriverPresence(session?.user?.tenant_id);
   const { setUser, clearUser } = useIndexStore();
   const { initializeTeams } = useTeamStore();
@@ -78,7 +119,7 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
 
   // Initialize shared resources for authenticated pages. Jobs are loaded by the active view.
   useEffect(() => {
-    if (!isSignInPage && !hasInitialized.current) {
+    if (sessionStatus === "authenticated" && !isSignInPage && !hasInitialized.current) {
       hasInitialized.current = true;
       initializeTeams();
       initializeRoutes();
@@ -86,7 +127,7 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
       initializeVehicles();
       initializeLocationMappings();
     }
-  }, [isSignInPage, initializeTeams, initializeRoutes, initializeDepots, initializeVehicles, initializeLocationMappings]);
+  }, [sessionStatus, isSignInPage, initializeTeams, initializeRoutes, initializeDepots, initializeVehicles, initializeLocationMappings]);
 
   if (isSignInPage) {
     return <>{children}</>;
@@ -94,11 +135,7 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
 
   // Show loading spinner while session is loading or while initial onboarding status API call is in-flight
   if (sessionStatus === "loading" || (session?.user && !hasFetchedStatus)) {
-    return (
-      <div className="flex h-dvh w-full items-center justify-center bg-[#F7F8F7]">
-        <AreaLoader text="Opening Syncnox" size={40} />
-      </div>
-    );
+    return <OpeningSyncnox />;
   }
 
   return (
@@ -144,7 +181,4 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
       {onboarding && !onboarding.is_completed && <OnboardingModal />}
     </div>
   );
-};
-
-
-export default AppLayout;
+}

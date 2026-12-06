@@ -5,6 +5,7 @@ import { useRouteStore } from "@/store/routes.store";
 import { useOptimizationStore } from "@/store/optimization.store";
 import { JobStatus } from "@/types/job.type";
 import { useDriverPresenceStore } from "@/store/driverPresence.store";
+import { getApiAccessToken } from "@/config/apiClient.config";
 
 // Passenger names, phones and addresses arrive in these events, so their contents are never written to the
 // browser console, and the connection notes appear only while developing.
@@ -35,17 +36,37 @@ export function useDispatchSocket() {
     let isMounted = true;
     let delay = 1000;
 
-    function connect() {
+    function retryConnection() {
       if (!isMounted) return;
-      const url = getWsUrl(tenantId!, token!);
+      reconnectTimer.current = setTimeout(async () => {
+        delay = Math.min(delay * 2, 30000);
+        try {
+          const currentToken = await getApiAccessToken(true);
+          if (!isMounted) return;
+          if (currentToken) {
+            // Keep dispatch usable if a network allows REST but consistently blocks WebSockets.
+            if (delay === 30000 && document.visibilityState === "visible") void useDriverPresenceStore.getState().refresh(false);
+            connect(currentToken);
+          } else retryConnection();
+        } catch {
+          retryConnection();
+        }
+      }, delay);
+    }
+
+    function connect(accessToken: string) {
+      if (!isMounted) return;
+      const url = getWsUrl(tenantId!, accessToken);
 
       debugLog("[WS Dispatch] Connecting to dispatch channel");
 
       try {
         const ws = new WebSocket(url);
         wsRef.current = ws;
+        let connected = false;
 
         ws.onopen = () => {
+          connected = true;
           debugLog("[WS Dispatch] Connected to dispatch channel");
           delay = 1000;
           void useDriverPresenceStore.getState().refresh();
@@ -59,6 +80,8 @@ export function useDispatchSocket() {
             const data = JSON.parse(event.data);
             if (data.event === "driver_presence") {
               useDriverPresenceStore.getState().update(data.tenant_id, data);
+            } else if (data.event === "driver_presence_resync") {
+              void useDriverPresenceStore.getState().refresh();
             } else if (data.event === "stop_updated") {
               debugLog("[WS Dispatch] stop_updated received");
 
@@ -113,11 +136,8 @@ export function useDispatchSocket() {
         ws.onclose = () => {
           debugLog(`[WS Dispatch] Channel closed. Reconnecting in ${delay}ms`);
           if (!isMounted) return;
-          useDriverPresenceStore.getState().markUnavailable();
-          reconnectTimer.current = setTimeout(() => {
-            delay = Math.min(delay * 2, 30000);
-            connect();
-          }, delay);
+          if (connected) useDriverPresenceStore.getState().markUnavailable();
+          retryConnection();
         };
 
         ws.onerror = () => {
@@ -125,10 +145,11 @@ export function useDispatchSocket() {
         };
       } catch (e) {
         console.error("[WS Dispatch] Failed to connect WebSocket:", e);
+        retryConnection();
       }
     }
 
-    connect();
+    connect(token);
 
     return () => {
       isMounted = false;
