@@ -89,12 +89,15 @@ export const useIndexStore = create<UserState>()(
       name: "user-storage",
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
-        user: state.user,
-        isAuthenticated: state.isAuthenticated,
         currentTab: state.currentTab,
         sidebarCollapsed: state.sidebarCollapsed,
-        activeJobTemplate: state.activeJobTemplate,
       }),
+      merge: (persisted, current) => {
+        // Older saves also contain account and tenant data. Hydrate only UI preferences.
+        const preferences = persisted as Partial<Pick<UserState, "currentTab" | "sidebarCollapsed">> | undefined;
+        return { ...current, currentTab: preferences?.currentTab ?? current.currentTab,
+          sidebarCollapsed: preferences?.sidebarCollapsed ?? current.sidebarCollapsed };
+      },
     }
   )
 );

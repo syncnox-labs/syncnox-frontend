@@ -1,6 +1,7 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 import type { Session } from "next-auth";
-import { getSession, signOut } from "next-auth/react";
+import { getCsrfToken, getSession } from "next-auth/react";
+import { notifySessionChange } from "@/lib/sessionChange";
 
 const env = process.env.NEXT_PUBLIC_ENVIRONMENT;
 const backendUrl = process.env.NEXT_PUBLIC_SERVER_URL;
@@ -24,18 +25,29 @@ let sessionLookup: Promise<void> | undefined;
 let tokenRefresh: { generation: number; promise: Promise<string> } | undefined;
 let authGeneration = 0;
 let isSigningOut = false;
+let sessionInvalidated = false;
 
 type AuthRequest = InternalAxiosRequestConfig & { _retry?: boolean; _authGeneration?: number };
 
 export function syncApiSession(session: Session | null) {
-  const sameUser = apiSession?.user?.id === session?.user?.id && apiSession?.user?.tenant_id === session?.user?.tenant_id;
+  if (sessionInvalidated) return;
+  const sameUser = apiSession?.user?.id === session?.user?.id && apiSession?.user?.tenant_id === session?.user?.tenant_id
+    && apiSession?.session_version === session?.session_version;
   if (!sameUser) authGeneration++;
   // The provider can still hold the previous token after an Axios 401 refresh.
   if (sameUser && session && (apiSession?.expires_at ?? 0) > (session.expires_at ?? 0)) return;
   apiSession = session;
 }
 
+export function invalidateApiSession() {
+  if (sessionInvalidated) return;
+  sessionInvalidated = true;
+  apiSession = null;
+  authGeneration++;
+}
+
 export async function getApiAccessToken(recoverMissingSession = false) {
+  if (sessionInvalidated) return null;
   if (tokenRefresh?.generation === authGeneration) return tokenRefresh.promise;
   const previous = apiSession;
   if (previous === undefined || (previous === null && recoverMissingSession)
@@ -48,23 +60,48 @@ export async function getApiAccessToken(recoverMissingSession = false) {
   return apiSession?.access_token ?? null;
 }
 
+export async function signOutEverywhere(sessionVersion = apiSession?.session_version ?? "legacy") {
+  const csrfToken = await getCsrfToken();
+  if (sessionInvalidated) return;
+  const response = await fetch("/api/auth/signout", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Auth-Return-Redirect": "1" },
+    body: new URLSearchParams({ csrfToken, callbackUrl: "/sign-in", sessionVersion }),
+  });
+  if (response.status === 409) {
+    invalidateApiSession();
+    window.location.replace("/sign-in");
+    return;
+  }
+  const result = response.ok ? await response.json() : null;
+  if (!result?.url || new URL(result.url, window.location.origin).href !== new URL("/sign-in", window.location.origin).href) {
+    throw new Error("The server did not confirm sign-out.");
+  }
+  invalidateApiSession();
+  notifySessionChange();
+  window.location.replace("/sign-in");
+}
+
 async function handleSignOut() {
-  if (isSigningOut) return;
+  if (isSigningOut || sessionInvalidated) return;
   isSigningOut = true;
+  const sessionVersion = apiSession?.session_version ?? "legacy";
   syncApiSession(null);
+  const generation = authGeneration;
 
   try {
     console.log("🔒 Session expired - clearing stores and signing out");
     const { useIndexStore } = await import("@/store/index.store");
+    if (sessionInvalidated || generation !== authGeneration) return;
     useIndexStore.getState().clearUser();
 
     if (typeof window !== "undefined") {
-      await signOut({ callbackUrl: "/sign-in", redirect: true });
+      await signOutEverywhere(sessionVersion);
     }
   } catch (err) {
     console.error("Error during sign out:", err);
-    if (typeof window !== "undefined") {
-      window.location.href = "/sign-in";
+    if (typeof window !== "undefined" && !sessionInvalidated && generation === authGeneration) {
+      window.location.replace("/sign-in");
     }
   } finally {
     isSigningOut = false;
@@ -77,6 +114,7 @@ apiClient.interceptors.request.use(
     if (config.url?.includes("/auth/refresh") || config.url?.includes("/auth/verify-credentials")) {
       return config;
     }
+    if (sessionInvalidated) throw new Error("The signed-in session changed before the request was sent.");
 
     // If an Authorization header was already explicitly provided on retry, preserve it
     if (config.headers?.Authorization && config._retry) {
@@ -89,7 +127,7 @@ apiClient.interceptors.request.use(
     const generation = authGeneration;
     const hadSession = Boolean(apiSession);
     const token = await getApiAccessToken();
-    if (hadSession && generation !== authGeneration) {
+    if (sessionInvalidated || (hadSession && generation !== authGeneration)) {
       throw new Error("The signed-in session changed before the request was sent.");
     }
     config._authGeneration = authGeneration;
@@ -102,7 +140,13 @@ apiClient.interceptors.request.use(
 );
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const generation = (response.config as AuthRequest)._authGeneration;
+    if (generation !== undefined && generation !== authGeneration) {
+      throw new Error("The signed-in session changed before the response arrived.");
+    }
+    return response;
+  },
   async (error: AxiosError) => {
     const originalRequest: AuthRequest | undefined = error.config;
 
@@ -111,7 +155,7 @@ apiClient.interceptors.response.use(
       return Promise.reject(error.response?.data || error);
     }
     const generation = originalRequest._authGeneration ?? authGeneration;
-    if (generation !== authGeneration) return Promise.reject(error.response?.data || error);
+    if (sessionInvalidated || generation !== authGeneration) return Promise.reject(error.response?.data || error);
 
     // If this was already a retried request or a failed call to /auth/refresh, sign out
     if (originalRequest._retry || originalRequest.url?.includes("/auth/refresh")) {

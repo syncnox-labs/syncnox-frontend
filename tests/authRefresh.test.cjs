@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
 
-function loadApiClient(mocks = {}) {
+function loadApiClient(mocks = {}, window, fetch = global.fetch) {
   const source = fs.readFileSync(path.join(__dirname, "..", "config", "apiClient.config.ts"), "utf8");
   const compiled = ts.transpileModule(source, {
     compilerOptions: {
@@ -17,19 +17,20 @@ function loadApiClient(mocks = {}) {
   const exports = {};
   const requireMock = (name) => {
     if (name in mocks) return mocks[name];
+    if (name === "@/lib/sessionChange") return { notifySessionChange() {} };
     if (name === "next-auth/react") {
       return {
         getSession: async () => ({
           access_token: "mock-access-token",
           refresh_token: "mock-refresh-token",
         }),
-        signOut: async () => {},
+        getCsrfToken: async () => "csrf",
       };
     }
     return require(name);
   };
 
-  new Function("exports", "require", compiled)(exports, requireMock);
+  new Function("exports", "require", "window", "fetch", compiled)(exports, requireMock, window, fetch);
   return exports;
 }
 
@@ -89,6 +90,70 @@ test("provider sign-out and account changes immediately replace the cached sessi
   assert.equal((await send()).headers.Authorization, undefined);
   syncApiSession(session("new-account", undefined, "2"));
   assert.equal((await send()).headers.Authorization, "Bearer new-account");
+});
+
+test("sign-out signals other tabs after the server finishes and clears the local API token", async () => {
+  const events = [];
+  let finishSignOut;
+  const { signOutEverywhere, syncApiSession, getApiAccessToken } = loadApiClient({
+    "@/lib/sessionChange": { notifySessionChange: () => events.push("notify") },
+  }, { location: { origin: "https://syncnox.test", replace: url => events.push(url) } }, (url, request) => {
+    assert.equal(url, "/api/auth/signout");
+    assert.equal(request.body.get("sessionVersion"), "account-slot");
+    assert.equal(request.body.get("csrfToken"), "csrf");
+    return new Promise(resolve => { finishSignOut = resolve; });
+  });
+  syncApiSession({ ...session("current"), session_version: "account-slot" });
+  const pending = signOutEverywhere();
+  assert.deepEqual(events, []);
+  await Promise.resolve();
+  finishSignOut(Response.json({ url: "https://syncnox.test/sign-in" }));
+  await pending;
+  assert.equal(await getApiAccessToken(), null);
+  assert.deepEqual(events, ["notify", "/sign-in"]);
+});
+
+test("a rejected sign-out leaves the current account active and does not notify other tabs", async () => {
+  const { signOutEverywhere, syncApiSession, getApiAccessToken } = loadApiClient({
+    "@/lib/sessionChange": { notifySessionChange: () => assert.fail("Unexpected notification") },
+  }, { location: { origin: "https://syncnox.test", replace: () => assert.fail("Unexpected navigation") } },
+    async () => Response.json({ url: "https://syncnox.test/api/auth/error" }));
+  syncApiSession(session("current"));
+  await assert.rejects(signOutEverywhere(), /did not confirm/);
+  assert.equal(await getApiAccessToken(), "current");
+});
+
+test("a stale sign-out reloads the tab without signing out the current account", async () => {
+  const destinations = [];
+  const { signOutEverywhere, syncApiSession, getApiAccessToken } = loadApiClient({
+    "@/lib/sessionChange": { notifySessionChange: () => assert.fail("The shared session was not cleared") },
+  }, { location: { replace: url => destinations.push(url) } }, async () => new Response(null, { status: 409 }));
+  syncApiSession({ ...session("old"), session_version: "old-slot" });
+  await signOutEverywhere();
+  assert.deepEqual(destinations, ["/sign-in"]);
+  assert.equal(await getApiAccessToken(true), null);
+});
+
+test("a tab switching accounts discards late responses and cannot reacquire a session during navigation", async () => {
+  const { default: client, syncApiSession, invalidateApiSession, getApiAccessToken } = loadApiClient({
+    "next-auth/react": { getSession: () => assert.fail("The old tab must not read the new account") },
+  });
+  syncApiSession(session("old-account"));
+  let finishResponse;
+  let markSent;
+  const sent = new Promise(resolve => { markSent = resolve; });
+  client.defaults.adapter = config => new Promise(resolve => {
+    finishResponse = () => resolve({ config, status: 200, data: "old account data" });
+    markSent();
+  });
+  const request = client.get("/routes");
+  await sent;
+  invalidateApiSession();
+  syncApiSession(session("new-account", undefined, "2"));
+  assert.equal(await getApiAccessToken(true), null);
+  await assert.rejects(client.get("/routes"), /changed before the request was sent/);
+  finishResponse();
+  await assert.rejects(request, /changed before the response arrived/);
 });
 
 test("an expired session is renewed on demand for API calls and socket reconnects", async () => {

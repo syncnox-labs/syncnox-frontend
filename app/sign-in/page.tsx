@@ -1,13 +1,12 @@
 "use client";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
+import { notifySessionChange } from "@/lib/sessionChange";
 import { useIndexStore } from "@/store/index.store";
 import { useState } from "react";
 import { Button } from "antd";
 
 export default function SignInPage() {
-  const router = useRouter();
   const { setCurrentTab } = useIndexStore();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -38,8 +37,9 @@ export default function SignInPage() {
       }
 
       if (result?.ok) {
-        router.replace("/dashboard");
+        notifySessionChange();
         setCurrentTab("dashboard");
+        window.location.replace("/dashboard");
       }
     } catch {
       setError("An unexpected error occurred. Please try again.");

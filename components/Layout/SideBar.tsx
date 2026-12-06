@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState, useCallback, useEffect } from "react";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { Avatar, Modal, Popover, Tooltip } from "antd";
+import { Avatar, message, Modal, Popover, Tooltip } from "antd";
 import {
   MailOutlined,
   TeamOutlined,
@@ -19,7 +19,7 @@ import { useOnboardingStore } from "@/store/onboarding.store";
 import { useTeamStore } from "@/store/team.store";
 import { useVehicleStore } from "@/store/vehicle.store";
 import { useDepotStore } from "@/store/depots.store";
-import { signOut } from "next-auth/react";
+import { signOutEverywhere } from "@/config/apiClient.config";
 import DialogTitle from "@/components/ui/DialogTitle";
 import { MENU_ITEMS } from "./sidebar.constants";
 import { SETTINGS_GROUPS, isSettingsPath } from "@/config/settings.config";
@@ -37,7 +37,6 @@ const SideBar = ({ mobile = false, onNavigate }: { mobile?: boolean; onNavigate?
   const router = useRouter();
   const {
     user,
-    clearUser,
     setCurrentTab,
     setSidebarNavigation,
     sidebarCollapsed: desktopCollapsed,
@@ -78,10 +77,11 @@ const SideBar = ({ mobile = false, onNavigate }: { mobile?: boolean; onNavigate?
     [pathname, setCurrentTab, setSidebarNavigation, onNavigate]
   );
 
+  const userEmail = user?.email;
   const handleLogout = useCallback(() => {
     Modal.confirm({
       title: <DialogTitle tone="neutral" icon={<SignOut />} title="Log out of Syncnox?"
-        subtitle={user?.email ? <>You are signed in as <span className="font-medium text-[#12211A]">{user.email}</span>.</> : undefined} />,
+        subtitle={userEmail ? <>You are signed in as <span className="font-medium text-[#12211A]">{userEmail}</span>.</> : undefined} />,
       content: <p className="m-0 pl-[34px] text-[13px] leading-relaxed text-[#4A5750]">
         Nothing in your account changes. Plans, jobs and the routes drivers already have stay as they are.
       </p>,
@@ -93,11 +93,15 @@ const SideBar = ({ mobile = false, onNavigate }: { mobile?: boolean; onNavigate?
       centered: true,
       rootClassName: "lang",
       onOk: async () => {
-        clearUser();
-        await signOut({ callbackUrl: "/sign-in" });
+        try {
+          await signOutEverywhere();
+        } catch (error) {
+          message.error("Couldn’t sign out. Try again.");
+          throw error;
+        }
       },
     });
-  }, [clearUser, user?.email]);
+  }, [userEmail]);
 
   const [showStatsInPopover, setShowStatsInPopover] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);

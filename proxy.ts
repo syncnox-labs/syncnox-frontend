@@ -1,24 +1,16 @@
-import { auth } from "@/auth";
+import { authForRequest } from "@/auth";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 
 export async function proxy(request: NextRequest) {
-  const session = await auth();
-  const { pathname } = request.nextUrl;
-
-  // Define public routes that don't require authentication
-  const publicRoutes = ["/sign-in"];
-  const isPublicRoute = publicRoutes.includes(pathname);
-
-  // Redirect to sign-in if trying to access protected route without valid authentication
-  if (!isPublicRoute && (!session || session.error === "RefreshAccessTokenError")) {
-    return NextResponse.redirect(new URL("/sign-in", request.url));
-  }
-
-  // Redirect to dashboard if authenticated user tries to access sign-in page
-  if (isPublicRoute && session && session.error !== "RefreshAccessTokenError") {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+  const session = await authForRequest(request).auth();
+  const isSignInPage = request.nextUrl.pathname === "/sign-in";
+  const signedIn = Boolean(session && session.error !== "RefreshAccessTokenError");
+  if (signedIn === isSignInPage) {
+    return NextResponse.redirect(new URL(signedIn ? "/dashboard" : "/sign-in", request.url), {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   }
 
   return NextResponse.next();
