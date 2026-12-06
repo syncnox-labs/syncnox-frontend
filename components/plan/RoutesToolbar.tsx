@@ -5,11 +5,14 @@ import { Check, ChevronRight, Search, Trash2 } from "lucide-react";
 import { ActionButton } from "@/components/ui/kit";
 import { StatusLozenge } from "@/components/Jobs/StatusBanner";
 
+export const RECENTLY_DELETED_STATUS = "recently_deleted";
+
 const ROUTE_STATUSES = [
   { value: "scheduled", label: "Scheduled", hint: "Planned, not started" },
   { value: "in_transit", label: "In transit", hint: "Drivers are on the road" },
   { value: "completed", label: "Completed", hint: "Finished" },
   { value: "all", label: "All statuses", hint: "Every route" },
+  { value: RECENTLY_DELETED_STATUS, label: "Recently deleted", hint: "Restore within 7 days" },
 ];
 
 export default function RoutesToolbar({ count, search, onSearch, status, onStatusChange, selectedCount, onDelete, onCreateRoute }: {
@@ -37,7 +40,7 @@ export default function RoutesToolbar({ count, search, onSearch, status, onStatu
           )}
           optionRender={(option) => (
             <span className="flex items-center gap-3 py-0.5">
-              <span className="flex w-[100px] shrink-0">
+              <span className={`flex shrink-0 ${option.value === RECENTLY_DELETED_STATUS ? "w-[130px]" : "w-[100px]"}`}>
                 {option.value === "all" ? <span className="text-[13px] font-medium text-[#12211A]">All statuses</span> : <StatusLozenge value={String(option.value)} />}
               </span>
               <span className="min-w-0 flex-1 truncate text-xs font-normal text-[#626E67]">{option.data.hint}</span>

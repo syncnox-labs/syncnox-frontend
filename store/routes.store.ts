@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
 import { AllRoutes, Route } from "@/types/routes.type";
-import { fetchRoutes, deleteOptimizationRequest, deleteRouteApi, deleteRoutesBulkApi } from "@/apis/routes.api";
+import { fetchRoutes, deleteRouteApi, deleteRoutesBulkApi } from "@/apis/routes.api";
 
 interface RouteStore {
   routes: AllRoutes[];
@@ -113,28 +113,12 @@ export const useRouteStore = create(
         });
       },
       deleteRoute: async (id: number) => {
-        try {
-          await deleteRouteApi(id);
-          set((state) => {
-            state.routes = state.routes.filter((r) => r.id !== id);
-            if (state.currentRoute?.id === id) {
-              state.currentRoute = null;
-            }
-          });
-        } catch (error) {
-          try {
-            await deleteOptimizationRequest(id);
-            set((state) => {
-              state.routes = state.routes.filter((r) => r.id !== id);
-              if (state.currentRoute?.id === id) {
-                state.currentRoute = null;
-              }
-            });
-          } catch (err) {
-            console.error("Failed to delete route:", err);
-            throw err;
-          }
-        }
+        await deleteRouteApi(id);
+        set((state) => {
+          state.routes = state.routes.filter((r) => r.id !== id);
+          if (state.currentRoute?.id === id) state.currentRoute = null;
+        });
+        void get().refreshRoutes();
       },
       deleteRoutesBulk: async (ids: number[]) => {
         try {
@@ -146,6 +130,7 @@ export const useRouteStore = create(
               state.currentRoute = null;
             }
           });
+          void get().refreshRoutes();
         } catch (error) {
           console.error("Failed to bulk delete routes:", error);
           throw error;

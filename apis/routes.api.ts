@@ -61,6 +61,24 @@ export const deleteRoutesBulkApi = async (ids: number[]): Promise<void> => {
   await apiClient.post("routes/bulk-delete", ids);
 };
 
+export interface ArchivedRoute {
+  id: number;
+  kind: "plan" | "trip";
+  name: string;
+  scheduled_date: string;
+  archived_at: string;
+  expires_at: string;
+}
+
+export const fetchArchivedRoutes = async (): Promise<ArchivedRoute[]> => {
+  const response = await apiClient.get<ArchivedRoute[]>("routes/archived");
+  return response.data;
+};
+
+export const restoreArchivedRoute = async ({ id, kind }: ArchivedRoute): Promise<void> => {
+  await apiClient.post(`routes/archived/${kind === "trip" ? "trips/" : ""}${id}/restore`);
+};
+
 /** Re-run the full optimization for a request (after job edits). Deletes old routes. */
 export const reOptimizeRequest = async (id: number): Promise<Route> => {
   const response = await apiClient.post<Route>(`optimization/requests/${id}/re-optimize`);

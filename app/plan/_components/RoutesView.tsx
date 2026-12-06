@@ -1,23 +1,25 @@
 "use client";
 import { tableTheme } from "@/components/ui/tableTheme";
-import RoutesToolbar from "@/components/plan/RoutesToolbar";
+import RoutesToolbar, { RECENTLY_DELETED_STATUS } from "@/components/plan/RoutesToolbar";
 import BaseTable from "@/components/Table/BaseTable";
 import { AllRoutes } from "@/types/routes.type";
 import { useRouteStore } from "@/store/routes.store";
-import { Typography, Button, Select, Flex, Popover, Checkbox, Modal, message } from "antd";
+import { Alert, Button, Select, Popover, Modal, message } from "antd";
 import { ColDef } from "ag-grid-community";
 import { useRouter } from "next/navigation";
-import StatusBadge from "@/components/Jobs/StatusBanner";
-import { useEffect, useState } from "react";
+import StatusBadge, { StatusLozenge } from "@/components/Jobs/StatusBanner";
+import { useEffect, useRef, useState } from "react";
 import { createActionsColumn } from "@/components/Table/ActionsColumn";
-import Link from "next/link";
 import { useIndexStore } from "@/store/index.store";
-import { FilterFilled, DeleteOutlined, ExclamationCircleFilled, PlusOutlined } from "@ant-design/icons";
+import { ExclamationCircleFilled } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { formatPlanDate } from "@/utils/app.utils";
-import { planActionsClassName, planToolbarClassName } from "./planStyles";
+import { fetchArchivedRoutes, restoreArchivedRoute, type ArchivedRoute } from "@/apis/routes.api";
 
-const { Title } = Typography;
+function archiveError(error: unknown, fallback: string) {
+  return error && typeof error === "object" && "detail" in error && typeof error.detail === "string"
+    ? error.detail : fallback;
+}
 
 export const statusStyleMap: Record<string, string> = {
   processing: "bg-gray-100 text-gray-700 border border-gray-200",
@@ -27,13 +29,6 @@ export const statusStyleMap: Record<string, string> = {
   failed: "bg-red-100 text-red-800 border border-red-200",
   default: "bg-gray-100 text-gray-700 border border-gray-200",
 };
-
-const STATUS_FILTER_OPTIONS = [
-  { value: "scheduled", label: "Scheduled", dot: "bg-amber-400" },
-  { value: "in_transit", label: "In Transit", dot: "bg-blue-500" },
-  { value: "completed", label: "Completed", dot: "bg-emerald-500" },
-  { value: "all", label: "All", dot: "" },
-] as const;
 
 const DistanceHeader = (props: any) => {
   const { displayName, unit, setUnit, progressSort } = props;
@@ -72,6 +67,12 @@ export default function RoutesView() {
     useRouteStore();
   const [distanceUnit, setDistanceUnit] = useState<"km" | "mi">("km");
   const [selectedRouteIds, setSelectedRouteIds] = useState<number[]>([]);
+  const [showRecentlyDeleted, setShowRecentlyDeleted] = useState(false);
+  const [archivedRoutes, setArchivedRoutes] = useState<ArchivedRoute[]>([]);
+  const [loadingArchive, setLoadingArchive] = useState(false);
+  const [restoring, setRestoring] = useState<string | null>(null);
+  const [archiveFailure, setArchiveFailure] = useState("");
+  const latestArchiveRequest = useRef(0);
 
   // The store persists across route detail navigation, so refresh the active
   // status when this list remounts instead of displaying a stale pre-optimization result.
@@ -79,13 +80,53 @@ export default function RoutesView() {
     void refreshRoutes();
   }, [refreshRoutes]);
 
+  const loadRecentlyDeleted = async () => {
+    const request = ++latestArchiveRequest.current;
+    setLoadingArchive(true);
+    setArchiveFailure("");
+    try {
+      const routes = await fetchArchivedRoutes();
+      if (request === latestArchiveRequest.current) setArchivedRoutes(routes);
+    } catch (error) {
+      if (request !== latestArchiveRequest.current) return;
+      setArchivedRoutes([]);
+      setArchiveFailure(archiveError(error, "Could not load recently deleted routes."));
+    } finally {
+      if (request === latestArchiveRequest.current) setLoadingArchive(false);
+    }
+  };
+
+  const changeStatus = (status: string) => {
+    const recentlyDeleted = status === RECENTLY_DELETED_STATUS;
+    if (recentlyDeleted !== showRecentlyDeleted) setSelectedRouteIds([]);
+    setShowRecentlyDeleted(recentlyDeleted);
+    if (recentlyDeleted) void loadRecentlyDeleted();
+    else setSelectedStatus(status);
+  };
+
+  const restoreRoute = async (route: ArchivedRoute) => {
+    setRestoring(`${route.kind}-${route.id}`);
+    setArchiveFailure("");
+    try {
+      await restoreArchivedRoute(route);
+      setArchivedRoutes((routes) => routes.filter((item) => item.id !== route.id || item.kind !== route.kind));
+      void loadRecentlyDeleted();
+      void refreshRoutes();
+      message.success("Route restored");
+    } catch (error) {
+      setArchiveFailure(archiveError(error, "Could not restore this route."));
+    } finally {
+      setRestoring(null);
+    }
+  };
+
   const handleDeleteRoutesRequest = () => {
     if (selectedRouteIds.length === 0) return;
     const count = selectedRouteIds.length;
     Modal.confirm({
       title: "Delete Routes",
       icon: <ExclamationCircleFilled />,
-      content: `Are you sure you want to delete ${count} selected route(s)? All data associated with these routes will be permanently deleted.`,
+      content: `Are you sure you want to delete ${count} selected route(s)? You can restore them from Recently deleted for 7 days.`,
       okText: "Delete",
       okType: "danger",
       okButtonProps: { danger: true, style: { borderRadius: 0 } },
@@ -97,8 +138,7 @@ export default function RoutesView() {
           message.success(`Successfully deleted ${count} route(s)`);
           setSelectedRouteIds([]);
         } catch (err) {
-          message.error("Failed to delete routes");
-          console.error(err);
+          message.error(archiveError(err, "Failed to delete routes"));
         }
       },
     });
@@ -288,7 +328,7 @@ export default function RoutesView() {
             Modal.confirm({
               title: "Delete Route",
               icon: <ExclamationCircleFilled />,
-              content: `Are you sure you want to delete route "${route.name || route.id}"? All associated data will be permanently deleted.`,
+              content: `Are you sure you want to delete route "${route.name || route.id}"? You can restore it from Recently deleted for 7 days.`,
               okText: "Delete",
               okType: "danger",
               okButtonProps: { danger: true, style: { borderRadius: 0 } },
@@ -299,8 +339,7 @@ export default function RoutesView() {
                   await deleteRoute(route.id);
                   message.success("Route deleted successfully");
                 } catch (err) {
-                  message.error("Failed to delete route");
-                  console.error(err);
+                  message.error(archiveError(err, "Failed to delete route"));
                 }
               },
             });
@@ -311,20 +350,47 @@ export default function RoutesView() {
     }),
   ];
 
+  const recentlyDeletedColumns: ColDef<ArchivedRoute>[] = [
+    { headerName: "Name", field: "name", minWidth: 230 },
+    { headerName: "Date", field: "scheduled_date", width: 150, valueFormatter: ({ value }) => formatPlanDate(value) },
+    { headerName: "Status", width: 180, cellRenderer: () => <StatusLozenge value={RECENTLY_DELETED_STATUS} /> },
+    { headerName: "Restore by", field: "expires_at", minWidth: 190,
+      valueFormatter: ({ value }) => dayjs(value).format("MMM D, YYYY h:mm A") },
+    { headerName: "Actions", width: 120, pinned: "right", cellRenderer: ({ data }: { data?: ArchivedRoute }) => data && (
+      <Button size="small" loading={restoring === `${data.kind}-${data.id}`} disabled={restoring !== null}
+        onClick={() => void restoreRoute(data)}>Restore</Button>
+    ) },
+  ];
+  const visibleCount = showRecentlyDeleted ? archivedRoutes.length : routes.length;
+  const loading = showRecentlyDeleted ? loadingArchive : isLoading;
+
   return (
     <div className="flex flex-col h-full min-h-[360px] min-w-0">
       <RoutesToolbar
-        count={isLoading ? undefined : routes.length}
+        count={loading ? undefined : visibleCount}
         search={search}
         onSearch={setSearch}
-        status={selectedStatus}
-        onStatusChange={value => setSelectedStatus(value as typeof selectedStatus)}
-        selectedCount={selectedRouteIds.length}
+        status={showRecentlyDeleted ? RECENTLY_DELETED_STATUS : selectedStatus}
+        onStatusChange={changeStatus}
+        selectedCount={showRecentlyDeleted ? 0 : selectedRouteIds.length}
         onDelete={handleDeleteRoutesRequest}
         onCreateRoute={() => setCurrentTab("jobs")}
       />
+      {showRecentlyDeleted && archiveFailure && <Alert className="mb-3" type="error" showIcon message={archiveFailure} />}
       <div className="flex-1 min-h-0">
-        <BaseTable<AllRoutes>
+        {showRecentlyDeleted ? <BaseTable<ArchivedRoute>
+          key="recently-deleted"
+          columnDefs={recentlyDeletedColumns}
+          themeParams={tableTheme}
+          rowData={archivedRoutes}
+          getRowId={({ data }: { data: ArchivedRoute }) => `${data.kind}-${data.id}`}
+          quickFilterText={search}
+          loading={loadingArchive}
+          emptyMessage="No recently deleted routes"
+          pagination={true}
+          containerStyle={{ height: "100%" }}
+        /> : <BaseTable<AllRoutes>
+          key="active-routes"
           columnDefs={columns}
           themeParams={tableTheme}
           rowData={routes}
@@ -340,7 +406,7 @@ export default function RoutesView() {
               setSelectedRouteIds(selectedRows);
             }
           }}
-        />
+        />}
       </div>
     </div>
   );

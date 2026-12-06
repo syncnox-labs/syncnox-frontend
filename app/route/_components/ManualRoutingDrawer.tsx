@@ -160,7 +160,7 @@ export default function ManualRoutingDrawer({ plan }: { plan: Route }) {
       useOptimizationStore.setState(state => state.currentOptimization?.id === plan.id
         ? { currentOptimization: { ...state.currentOptimization, result: result.result, status: "completed", error_message: null }, error: null }
         : {});
-      message.success(result.message); close();
+      message.success(proposal.action === "delete" ? "Route deleted successfully" : result.message); close();
       void fetchJobsByIds(plan.job_ids || []).catch(() => message.warning("Routes saved. Reload job details to see the latest changes."));
       return true;
     } catch (reason) { setError(manualRoutingError(reason)); return false; }
@@ -283,7 +283,7 @@ export default function ManualRoutingDrawer({ plan }: { plan: Route }) {
             <p className="m-0 text-xs leading-4 text-[#626E67]">{actionHelp[proposal.action as keyof typeof actionHelp]}</p>
           </section>
         </>}
-        {proposal.action === "delete" ? <Alert type="warning" showIcon title="Delete this route?" description="Unfinished jobs return to Unassigned. Active trips and completed work are kept safe." /> : <>
+        {proposal.action === "delete" ? <Alert type="warning" showIcon title="Delete this route?" description="Unfinished jobs return to Unassigned. You can restore this trip from Recently deleted for 7 days." /> : <>
           {proposal.action === "merge" && <>
             <Field label="Choose the other trip" hint="Select the trip whose jobs should join the trip above."><Select className="w-full" showSearch optionFilterProp="label" disabled={Boolean(busy)} value={proposal.merge_route_index} onChange={value => update({ merge_route_index: value })} options={routes.flatMap((route, index) => index === proposal.route_index ? [] : [{ value: index, label: manualRouteLabel(route, index), sameDriver: route.team_member_id === selectedRoute?.team_member_id }]).sort((a, b) => Number(b.sameDriver) - Number(a.sameDriver))} placeholder="Search by driver, time or vehicle" /></Field>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" aria-label="Trips to merge">{[{ label: "Selected trip", route: selectedRoute, index: proposal.route_index }, { label: "Trip to merge", route: mergeTarget, index: proposal.merge_route_index }].map(({ label, route, index }) => <section key={label} className="bg-[#F3F6F4] p-3">
