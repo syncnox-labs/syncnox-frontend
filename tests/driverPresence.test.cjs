@@ -5,13 +5,14 @@ const ts = require("typescript");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 
-function load(file, imports) {
+function load(file, imports, globals = {}) {
   const code = ts.transpileModule(fs.readFileSync(`${__dirname}/../${file}`, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020,
       jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   }).outputText;
   const exports = {};
-  new Function("exports", "require", code)(exports, name => name in imports ? imports[name] : require(name));
+  new Function("exports", "require", ...Object.keys(globals), code)(exports,
+    name => name in imports ? imports[name] : require(name), ...Object.values(globals));
   return exports;
 }
 
@@ -64,6 +65,50 @@ test("losing live status or failing a refresh clears green dots without calling 
   assert.deepEqual(state.getState().statuses, { 174: "unknown", 175: "unknown", 176: "not_setup" });
 });
 
+test("presence refreshes on entry, visibility and a missed renewal without a periodic REST timer", async t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"] });
+  const listeners = new Map();
+  const document = { visibilityState: "visible",
+    addEventListener: (event, listener) => listeners.set(event, listener),
+    removeEventListener: event => listeners.delete(event) };
+  let snapshots = 0, leaseOnline = true;
+  const state = store(async () => {
+    snapshots++;
+    return { data: [leaseOnline ? { driver_id: 174, status: "online", valid_for_ms: 35000 }
+      : { driver_id: 174, status: "offline" }] };
+  });
+  let cleanup;
+  const { useDriverPresence } = load("hooks/useDriverPresence.ts", {
+    react: { useEffect: effect => { cleanup = effect(); } },
+    "@/store/driverPresence.store": { useDriverPresenceStore: state },
+  }, { document });
+  useDriverPresence(1);
+  await Promise.resolve();
+  assert.equal(snapshots, 1);
+  for (let i = 0; i < 6; i++) {
+    t.mock.timers.tick(10000);
+    state.getState().update(1, { driver_id: 174, status: "online", valid_for_ms: 35000 });
+  }
+  assert.equal(snapshots, 1, "Healthy WebSocket renewals need no REST requests");
+  document.visibilityState = "hidden";
+  listeners.get("visibilitychange")();
+  assert.equal(snapshots, 1);
+  document.visibilityState = "visible";
+  listeners.get("visibilitychange")();
+  await Promise.resolve();
+  assert.equal(snapshots, 2);
+
+  leaseOnline = false;
+  t.mock.timers.tick(35000);
+  await Promise.resolve();
+  assert.equal(snapshots, 3, "One snapshot checks a driver whose lease expired");
+  assert.equal(state.getState().statuses[174], "offline");
+  t.mock.timers.tick(60000);
+  assert.equal(snapshots, 3);
+  cleanup();
+  assert.equal(listeners.size, 0);
+});
+
 test("presence indicator renders the requested colors with accessible status labels", () => {
   for (const [status, color, label] of [["online", "bg-green-500", "Online"], ["offline", "bg-red-500", "Offline"],
     ["not_setup", "bg-gray-400", "Mobile not set up"], ["unknown", "bg-transparent", "Connection status unavailable"]]) {
@@ -91,28 +136,53 @@ test("Team cards use connection presence instead of the administrative Active ba
   assert.doesNotMatch(html, /title="active"/);
 });
 
-test("dispatch events update presence and reconnect refreshes the snapshot", () => {
-  const updates = [], refreshes = [];
+test("a new driver without mobile setup shows the setup status before live presence arrives", () => {
+  const Indicator = load("components/DriverPresenceIndicator.tsx", {
+    "@/store/driverPresence.store": { useDriverPresenceStore: selector => selector({ statuses: {} }) },
+  }).default;
+  assert.match(renderToStaticMarkup(React.createElement(Indicator, { driverId: 174, mobileNotSetUp: true })),
+    /data-driver-presence="not_setup"/);
+});
+
+test("dispatch renewals, broker recovery and socket reconnects keep presence current", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const updates = [], refreshes = [], unavailable = [];
   let socket;
-  class WebSocket { constructor() { socket = this; } close() {} }
-  const code = ts.transpileModule(fs.readFileSync(`${__dirname}/../hooks/useDispatchSocket.ts`, "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText;
-  const exports = {};
-  new Function("exports", "require", "WebSocket", code)(exports, name => ({
+  class WebSocket { constructor(url) { this.url = url; socket = this; } close() {} }
+  const { useDispatchSocket } = load("hooks/useDispatchSocket.ts", {
     react: { useRef: initial => ({ current: initial }), useEffect: effect => effect() },
     "next-auth/react": { useSession: () => ({ data: { user: { tenant_id: 1 }, access_token: "test" } }) },
+    "@/config/apiClient.config": { getApiAccessToken: async () => "renewed" },
     "@/store/jobs.store": { useJobsStore: selector => selector({}) },
     "@/store/routes.store": { useRouteStore: selector => selector({}) },
     "@/store/optimization.store": { useOptimizationStore: { getState: () => ({}) } },
     "@/store/driverPresence.store": { useDriverPresenceStore: { getState: () => ({
-      refresh: async () => { refreshes.push(true); }, update: (...args) => updates.push(args), markUnavailable() {},
+      refresh: async (trackLeases = true) => { refreshes.push(trackLeases); }, update: (...args) => updates.push(args),
+      markUnavailable: () => unavailable.push(true),
     }) } },
-  }[name]), WebSocket);
-  exports.useDispatchSocket();
+  }, { WebSocket, document: { visibilityState: "visible" } });
+  useDispatchSocket();
   socket.onopen();
-  socket.onmessage({ data: JSON.stringify({ event: "driver_presence", tenant_id: 1, driver_id: 174, status: "online" }) });
+  socket.onmessage({ data: JSON.stringify({ event: "driver_presence", tenant_id: 1, driver_id: 174,
+    status: "online", valid_for_ms: 35000 }) });
   assert.equal(refreshes.length, 1);
   assert.equal(updates[0][0], 1);
-  assert.equal(updates[0][1].status, "online");
+  assert.equal(updates[0][1].valid_for_ms, 35000);
+  socket.onmessage({ data: JSON.stringify({ event: "driver_presence_resync" }) });
+  assert.equal(refreshes.length, 2);
+  socket.onclose();
+  assert.equal(unavailable.length, 1);
+  t.mock.timers.tick(1000);
+  await Promise.resolve();
+  assert.equal(new URL(socket.url).searchParams.get("token"), "renewed");
+  socket.onopen();
+  assert.equal(refreshes.length, 3);
+  socket.onclose();
+  for (const delay of [1000, 2000, 4000, 8000, 16000]) {
+    t.mock.timers.tick(delay);
+    await Promise.resolve();
+    socket.onclose();
+  }
+  assert.deepEqual(refreshes, [true, true, true, false]);
+  assert.equal(unavailable.length, 2, "Failed handshakes preserve the fallback snapshot");
 });

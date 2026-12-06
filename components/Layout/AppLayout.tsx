@@ -1,7 +1,7 @@
 "use client";
 import { AreaLoader } from "@/components/ui/Loader";
 import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -21,6 +21,7 @@ import { useDriverPresence } from "@/hooks/useDriverPresence";
 import { useOnboardingStore } from "@/store/onboarding.store";
 import { OnboardingModal } from "@/components/Onboarding";
 import { useLocationMappingStore } from "@/store/location-mapping.store";
+import { syncApiSession } from "@/config/apiClient.config";
 
 const AppLayout = ({ children }: { children: React.ReactNode }) => {
   const pathname = usePathname();
@@ -39,6 +40,9 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
 
   useDispatchSocket();
   const { data: session, status: sessionStatus } = useSession();
+  useLayoutEffect(() => {
+    if (sessionStatus !== "loading") syncApiSession(session);
+  }, [session, sessionStatus]);
   useDriverPresence(session?.user?.tenant_id);
   const { setUser, clearUser } = useIndexStore();
   const { initializeTeams } = useTeamStore();
@@ -78,7 +82,7 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
 
   // Initialize shared resources for authenticated pages. Jobs are loaded by the active view.
   useEffect(() => {
-    if (!isSignInPage && !hasInitialized.current) {
+    if (sessionStatus === "authenticated" && !isSignInPage && !hasInitialized.current) {
       hasInitialized.current = true;
       initializeTeams();
       initializeRoutes();
@@ -86,7 +90,7 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
       initializeVehicles();
       initializeLocationMappings();
     }
-  }, [isSignInPage, initializeTeams, initializeRoutes, initializeDepots, initializeVehicles, initializeLocationMappings]);
+  }, [sessionStatus, isSignInPage, initializeTeams, initializeRoutes, initializeDepots, initializeVehicles, initializeLocationMappings]);
 
   if (isSignInPage) {
     return <>{children}</>;

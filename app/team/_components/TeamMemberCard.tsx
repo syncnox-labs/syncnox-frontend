@@ -63,7 +63,7 @@ const TeamMemberCard = ({
       <div className="flex-1 min-w-0">
         <div className="text-[13px] font-medium text-[#12211A] leading-snug flex items-center gap-1.5">
           <span className="truncate">{team.name}</span>
-          {team.role_type === "driver" && <DriverPresenceIndicator driverId={team.id} />}
+          {team.role_type === "driver" && <DriverPresenceIndicator driverId={team.id} mobileNotSetUp={team.activation_code === null} />}
         </div>
         {sub && (
           <div className="text-xs text-[#626E67] truncate leading-snug">

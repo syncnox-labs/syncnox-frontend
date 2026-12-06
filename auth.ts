@@ -15,6 +15,7 @@ declare module "next-auth" {
     };
     access_token: string;
     refresh_token?: string;
+    expires_at?: number;
     onboarding?: any;
     error?: string;
   }
@@ -184,6 +185,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       session.user.onboarding = token.onboarding;
       session.access_token = token.access_token;
       session.refresh_token = token.refresh_token;
+      session.expires_at = token.expires_at;
       session.onboarding = token.onboarding;
       session.error = token.error;
 
